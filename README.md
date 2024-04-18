@@ -58,14 +58,19 @@ docker run --rm -it -v "$PWD:/app:Z" dockyard.visualsoft.io/vs-platform/php-cli-
 docker-compose build
 ```
 
-3. Run setup and authorise your account via Google:
+3. Allow the storage folder to be written to:
+```shell
+chmod ugo+rwx storage
+```
+
+4. Run setup and authorise your account via Google:
 ```shell
 docker run --rm -it -v "$PWD/storage:/app/storage:Z" googlechat_autoreply php run.php --setup
 ```
 
-4. Edit the `AUTOREPLY_MESSAGE` environment variable in `docker-compose.yml` to a message of your choosing.
+5. Edit the `AUTOREPLY_MESSAGE` environment variable in `docker-compose.yml` to a message of your choosing.
 
-5. Start the service:
+6. Start the service:
 ```shell
 docker-compose up -d
 ```

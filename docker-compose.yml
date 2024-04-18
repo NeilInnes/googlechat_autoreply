@@ -9,6 +9,7 @@ services:
       dockerfile: ./docker/php-cli/Dockerfile
     environment:
       "AUTOREPLY_MESSAGE": "*Auto-reply*: I am currently unavailable"
+      "AUTOREPLY_REPEAT_DELAY": "1800"
     volumes:
       - ${MOUNT_DIR:-.}/storage:/app/storage:rw
     restart: always

@@ -8,23 +8,23 @@
         protected bool $ignoreBots = true;
         protected int $sleepTime = 30;
 
-        protected string $tokenPath = '';
-        protected string $credentialsPath = '';
-        protected string $lastRunPath = '';
+        protected string $tokenPath = 'storage/token.json';
+        protected string $credentialsPath = 'storage/credentials.json';
+        protected string $statusPath = 'storage/status.srz';
 
         protected int $lastRunTime = 0;
         protected int $startRunTime = 0;
+        protected array $sentReplies = [];
+        protected int $repeatDelay = 1800;
         protected string $currentUserId = '';
 
         protected Google\Client $googleClient;
         protected Google\Service\PeopleService $peopleService;
         protected Google\Service\HangoutsChat $chatService;
 
-        public function __construct($autoReplyText) {
+        public function __construct($autoReplyText, $repeatDelay) {
             $this->autoReplyText = trim($autoReplyText);
-            $this->tokenPath = 'storage/token.json';
-            $this->lastRunPath = 'storage/last_run.txt';
-            $this->credentialsPath = 'storage/credentials.json';
+            $this->repeatDelay = trim($repeatDelay);
 
             //Timezone must be UTC to match Google Chat timestamps
             date_default_timezone_set('UTC');
@@ -38,8 +38,8 @@
                 echo $this->tokenPath.' is not writable!'.PHP_EOL;
                 exit(1);
             }
-            if (!file_exists($this->lastRunPath) && !is_writable(dirname($this->lastRunPath))) {
-                echo $this->lastRunPath.' is not writable!'.PHP_EOL;
+            if (!file_exists($this->statusPath) && !is_writable(dirname($this->statusPath))) {
+                echo $this->statusPath.' is not writable!'.PHP_EOL;
                 exit(1);
             }
             if (!file_exists($this->credentialsPath)) {
@@ -70,17 +70,25 @@
                 exit(1);
             }
 
-            $this->loadRunTime();
+            $this->loadStatus();
 
+            $loopCount = 0;
             while(true) {
                 try {
+                    $loopCount++;
                     if ($this->getGoogleClient()) {
                         $this->peopleService = new Google\Service\PeopleService($this->googleClient);
                         $this->chatService = new Google\Service\HangoutsChat($this->googleClient);
                         echo 'Replying to messages since '.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime).PHP_EOL;
                         $this->startRunTime = time();
 
-                        $this->checkSpaces();
+                        if ($this->checkSpaces()) {
+                            if ($loopCount > 20) {
+                                $this->pruneStatus();
+                                $loopCount = 0;
+                            }
+                        }
+                        $this->saveStatus();
                     }
                 } catch (Exception $e) {
                     print_r($e);
@@ -158,19 +166,34 @@
             return true;
         }
 
-        protected function loadRunTime(): void
+        protected function loadStatus(): void
         {
-            if (file_exists($this->lastRunPath)) {
-                $this->lastRunTime = file_get_contents($this->lastRunPath);
+            if (file_exists($this->statusPath)) {
+                $status = @unserialize(file_get_contents($this->statusPath));
+                $this->lastRunTime = $status['last_run'];
             } else {
                 $this->lastRunTime = time();
             }
         }
 
-        protected function saveRunTime(): void
+        protected function saveStatus(): void
         {
             $this->lastRunTime = $this->startRunTime;
-            file_put_contents($this->lastRunPath, $this->lastRunTime);
+            $status = [
+                'last_run' => $this->lastRunTime,
+                'space_replies' => $this->sentReplies
+            ];
+            file_put_contents($this->statusPath, serialize($status));
+        }
+
+        protected function pruneStatus(): void
+        {
+            foreach($this->sentReplies as $key => $sent_at)
+            {
+                if ($sent_at < time()-($this->repeatDelay+60)) {
+                    unset($this->sentReplies[$key]);
+                }
+            }
         }
 
         protected function checkSpaces(): bool
@@ -188,7 +211,6 @@
                     }
                 }
 
-                $this->saveRunTime();
                 return true;
             } catch (Exception $e) {
                 print_r($e);
@@ -252,8 +274,16 @@
                 $display_name = $this->getDisplayName($message->getSender()->getName());
 
                 echo 'MESSAGE FROM: '.($display_name ?: 'Unknown').' '.$message->getText().PHP_EOL;
+
+                $thread_id = $message->getThread()->getName();
+                if ($this->checkRecentlySent($thread_id)) {
+                    echo ' - ignoring; recently auto-replied'.PHP_EOL;
+                    return true;
+                };
+
                 if ($this->sendReply($message, $display_name)) {
                     echo ' - auto-replied'.PHP_EOL;
+                    $this->storeRecentlySent($thread_id);
                 }
 
                 return true;
@@ -311,5 +341,20 @@
             }
 
             return false;
+        }
+
+        protected function checkRecentlySent($thread_id)
+        {
+            if (isset($this->sentReplies[$thread_id]) && $this->sentReplies[$thread_id] > time()-$this->repeatDelay) {
+                //Only send a new auto-reply until we are over the repeat delay
+                return true;
+            }
+
+            return false;
+        }
+
+        protected function storeRecentlySent($thread_id)
+        {
+            $this->sentReplies[$thread_id] = time();
         }
     }

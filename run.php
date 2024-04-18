@@ -5,7 +5,7 @@
     ini_set('display_errors', 1);
     require('src/AutoReply.php');
 
-    $class = new AutoReply(getenv('AUTOREPLY_MESSAGE'));
+    $class = new AutoReply(getenv('AUTOREPLY_MESSAGE'), getenv('AUTOREPLY_REPEAT_DELAY'));
     $options = getopt("",["setup::"]);
     if (!isset($options['setup'])) {
         $class->run();

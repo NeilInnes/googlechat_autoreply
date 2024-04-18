@@ -1,5 +1,52 @@
 # Google Chat AutoReply
 
+## Google APIs
+
+### Create a Google Cloud Project
+- Open the [Google Cloud Console](https://console.cloud.google.com/)
+- Create new project
+- Give your project a name
+- Wait for the project to be created
+- Select the project before continuing
+
+### Enable APIs
+
+Go to [APIs and Services](https://console.cloud.google.com/apis/dashboard)
+
+Select [Library](https://console.cloud.google.com/apis/library)
+- Search for and enable:
+  - `Google People API`
+  - `Google Chat API`
+    - On the `Configuration` tab, fill in the following:
+      - App Status: `LIVE`
+      - App name: `Google Chat AutoReply`
+      - Avatar URL: `https://lh3.googleusercontent.com/Q-KeOz0WnofnSeLyqvgVQ7VbuMt6ih5JPYK-dSy99xbgCPUc6GgY_RwK8nSX501PchBksl4rzvwmgcbDdCvH=w92-h92`
+      - Description: `AutoReply to Google Chat Messages`
+      - De-select `Enable interactive features`
+    - Click Save
+
+### Create an OAuth Consent Screen
+
+- Go to [OAuth consent screen](https://console.cloud.google.com/apis/credentials/consent)
+- Choose `External` and continue
+- Fill in the following:
+  - App Name: `Google Chat AutoReply`
+  - User support email: Enter your email address
+  - Developer contact information: Enter your email address
+- Click `Save and Continue`
+- Click `Save and Continue`
+- Click `Save and Continue`
+- Click `Back to Dashboard`
+
+### Create OAuth Credentials
+
+- Go to [Credentials](https://console.cloud.google.com/apis/credentials)
+- Click `Create Credentials`
+- Choose `Oauth client ID`
+- Choose `Desktop App`
+- Click `Create`
+- Download the JSON file and put it in the storage folder as `credentials.json`
+
 ## Installation
 
 1. Install the composer requirements:

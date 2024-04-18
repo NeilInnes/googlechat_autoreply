@@ -1,6 +1,6 @@
 # Google Chat AutoReply
 
-## Google APIs
+## Creating Google API access
 
 ### Create a Google Cloud Project
 - Open the [Google Cloud Console](https://console.cloud.google.com/)

@@ -64,14 +64,14 @@ cp docker-compose.example.yml docker-compose.yml
 docker-compose build
 ```
 
-4. Allow the storage folder to be written to:
-```shell
-chmod ugo+rwx storage
-```
-
-5. Run setup and authorise your account via Google:
+4. Run setup and authorise your account via Google:
 ```shell
 docker run --rm -it -v "$PWD/storage:/app/storage:Z" googlechat_autoreply php run.php --setup
+```
+
+5. Allow the storage folder to be written to:
+```shell
+chmod -R ugo+rwx storage
 ```
 
 6. Edit the `AUTOREPLY_MESSAGE` environment variable in `docker-compose.yml` to a message of your choosing.

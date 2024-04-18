@@ -81,13 +81,13 @@
                         $this->startRunTime = time();
 
                         $this->checkSpaces();
-
-                        sleep($this->sleepTime);
                     }
                 } catch (Exception $e) {
                     print_r($e);
                     //exit(1);
                 }
+
+                sleep($this->sleepTime);
             }
         }
 

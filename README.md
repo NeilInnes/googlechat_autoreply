@@ -1,4 +1,26 @@
-# Google Chat AutoReply
+# Google Chat Unavailability Detector and Auto-Responder
+
+As we strive to achieve better work-life balance and improve communication within our teams, it's essential to
+have tools that help us manage our availability and notify our colleagues when we're unavailable. This tool is
+designed to detect when you're in a meeting, focused on tasks, out of office, taking your lunch breaks or outside your
+working hours, and respond accordingly with pre-set messages that you can customise or disable as you see fit.
+
+**Features**
+ 
+* Integrates with your Google Calendar to detect unavailability
+* Customisable response messages for each different type of unavailability
+* Flexible working hours, lunch time, and working days of the week customization
+* Customisable delay between repeat replies
+* Easily identifiable by users that it messages are an automated reply
+
+This project requires several API access scopes to your Google account, please read through the [reasons for each scope](#scopes-required)
+
+To use this project you must first [create Google API access](#creating-google-api-access) and follow the [installation instructions](#installation).
+
+**Requirements**
+
+- Docker
+- Docker-compose
 
 ## Creating Google API access
 

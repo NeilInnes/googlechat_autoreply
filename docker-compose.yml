@@ -5,6 +5,7 @@ services:
     build:
       context: .
       dockerfile: ./docker/php-cli/Dockerfile
+      target: run
     env_file:
       - ./default.env
       - ./user.env

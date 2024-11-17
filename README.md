@@ -72,32 +72,27 @@ Select [Library](https://console.cloud.google.com/apis/library)
 
 ## Installation
 
-1. Install the composer requirements:
-```shell
-docker run --rm -it -v "$PWD:/app:Z" dockyard.visualsoft.io/vs-platform/php-cli-8.1:latest composer-install
-```
-
-2. Copy `default.env` to `user.env` and edit to suit your auto-reply preferences:
+1. Copy `default.env` to `user.env` and edit to suit your auto-reply preferences:
 ```shell
 cp default.env user.env
 ```
 
-3. Build the container:
+2. Build the container:
 ```shell
 docker-compose build
 ```
 
-4. Allow the storage folder to be written to:
+3. Allow the storage folder to be written to:
 ```shell
 chmod -R ugo+rwx storage
 ```
 
-5. Run setup and authorise your account via Google:
+4. Run setup and authorise your account via Google:
 ```shell
 docker run --rm -it -v "$PWD/storage:/app/storage:Z" googlechat_autoreply php run.php --setup
 ```
 
-6. Start the service:
+5. Start the service:
 ```shell
 docker-compose up -d
 ```

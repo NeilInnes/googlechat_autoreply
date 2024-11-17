@@ -15,6 +15,4 @@ USER www-data
 COPY --chown=www-data:www-data --from=build /app/vendor /app/vendor
 COPY --chown=www-data:www-data src/ /app/src
 COPY --chown=www-data:www-data run.php /app/run.php
-COPY --chown=www-data:www-data command.sh /app/command.sh
-RUN chmod u+x /app/command.sh
-CMD /app/command.sh
+CMD php run.php

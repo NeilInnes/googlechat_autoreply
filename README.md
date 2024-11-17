@@ -16,6 +16,7 @@ Go to [APIs and Services](https://console.cloud.google.com/apis/dashboard)
 Select [Library](https://console.cloud.google.com/apis/library)
 - Search for and enable:
   - `Google People API`
+  - `Google Calendar API`
   - `Google Chat API`
     - On the `Configuration` tab, fill in the following:
       - App Status: `LIVE`
@@ -54,14 +55,14 @@ Select [Library](https://console.cloud.google.com/apis/library)
 docker run --rm -it -v "$PWD:/app:Z" dockyard.visualsoft.io/vs-platform/php-cli-8.1:latest composer-install
 ```
 
-2. Copy `docker-compose.example.yml` to `docker-compose.yml`:
-```shell
-cp docker-compose.example.yml docker-compose.yml
-```
-
-3. Build the container:
+2. Build the container:
 ```shell
 docker-compose build
+```
+
+3. Allow the storage folder to be written to:
+```shell
+chmod -R ugo+rwx storage
 ```
 
 4. Run setup and authorise your account via Google:
@@ -69,14 +70,12 @@ docker-compose build
 docker run --rm -it -v "$PWD/storage:/app/storage:Z" googlechat_autoreply php run.php --setup
 ```
 
-5. Allow the storage folder to be written to:
+5. Copy `default.env` to `user.env` and edit to suit your auto-reply preferences:
 ```shell
-chmod -R ugo+rwx storage
+cp default.env user.env
 ```
 
-6. Edit the `AUTOREPLY_MESSAGE` environment variable in `docker-compose.yml` to a message of your choosing.
-
-7. Start the service:
+6. Start the service:
 ```shell
 docker-compose up -d
 ```
@@ -85,10 +84,13 @@ docker-compose up -d
 
 The following scopes are requested by this application for the following reasons:
 
-| Scope                                                  | Required For                             |
-|--------------------------------------------------------|------------------------------------------|
-| https://www.googleapis.com/auth/userinfo.profile       | Required to get current user ID          |
-| https://www.googleapis.com/auth/chat.spaces.readonly   | Required to get chat spaces              |
-| https://www.googleapis.com/auth/chat.messages.readonly | Required to read chat messages           |
-| https://www.googleapis.com/auth/chat.messages.create   | Required to send chat messages           |
-| https://www.googleapis.com/auth/contacts.readonly      | Required to get display names of senders |
+| Scope                                                      | Required For                             |
+|------------------------------------------------------------|------------------------------------------|
+| email                                                      | Required to get current user Email       |
+| https://www.googleapis.com/auth/userinfo.profile           | Required to get current user ID          |
+| https://www.googleapis.com/auth/chat.spaces.readonly       | Required to get chat spaces              |
+| https://www.googleapis.com/auth/chat.messages.readonly     | Required to read chat messages           |
+| https://www.googleapis.com/auth/chat.messages.create       | Required to send chat messages           |
+| https://www.googleapis.com/auth/contacts.readonly          | Required to get display names of senders |
+| https://www.googleapis.com/auth/calendar.settings.readonly | Required to get calendar settings        |
+| https://www.googleapis.com/auth/calendar.events.readonly   | Required to get calendar events          |

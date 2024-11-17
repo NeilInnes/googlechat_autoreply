@@ -1,5 +1,3 @@
-version: '3.9'
-
 services:
   php-cli:
     container_name: 'googlechat_autoreply'

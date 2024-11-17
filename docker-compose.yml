@@ -4,7 +4,6 @@ services:
     image: 'googlechat_autoreply'
     build:
       context: .
-      dockerfile: ./docker/php-cli/Dockerfile
       target: run
     env_file:
       - ./default.env

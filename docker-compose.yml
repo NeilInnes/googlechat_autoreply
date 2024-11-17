@@ -1,0 +1,16 @@
+version: '3.9'
+
+services:
+  php-cli:
+    container_name: 'googlechat_autoreply'
+    image: 'googlechat_autoreply'
+    build:
+      context: .
+      dockerfile: ./docker/php-cli/Dockerfile
+    env_file:
+      - ./default.env
+      - ./user.env
+    volumes:
+      #- ${MOUNT_DIR:-.}:/app:rw # Used for development mode only
+      - ${MOUNT_DIR:-.}${MOUNT_FOLDER:-/storage}:/app${MOUNT_FOLDER:-/storage}:rw
+    restart: always

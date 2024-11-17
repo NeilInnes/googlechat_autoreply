@@ -5,6 +5,7 @@
 
     class AutoReply {
         protected string $autoReplyText = '';
+        protected array $autoReplyMessages = [];
         protected bool $ignoreBots = true;
         protected int $sleepTime = 30;
 
@@ -16,15 +17,23 @@
         protected int $startRunTime = 0;
         protected array $sentReplies = [];
         protected int $repeatDelay = 1800;
+        protected array $workHours = [];
         protected string $currentUserId = '';
+        protected string $currentUserEmail = '';
+        protected array $busyTimes = [];
+        protected int $busyTimesLastRefresh = 0;
+        protected int $busyTimesRefreshTime = 300;
 
         protected Google\Client $googleClient;
         protected Google\Service\PeopleService $peopleService;
         protected Google\Service\HangoutsChat $chatService;
 
-        public function __construct($autoReplyText, $repeatDelay) {
-            $this->autoReplyText = trim($autoReplyText);
-            $this->repeatDelay = trim($repeatDelay);
+        protected Google\Service\Calendar $calendarService;
+
+        public function __construct($autoReplyMessages, $repeatDelay, $work_hours) {
+            $this->autoReplyMessages = $autoReplyMessages;
+            $this->repeatDelay = (int)trim($repeatDelay);
+            $this->workHours = $work_hours;
 
             //Timezone must be UTC to match Google Chat timestamps
             date_default_timezone_set('UTC');
@@ -50,23 +59,24 @@
             if ($this->getGoogleClient()) {
                 try {
                     $oauth_service = new Google\Service\Oauth2($this->googleClient);
-                    if (!empty($oauth_service->tokeninfo()->userId)) {
-                        $this->currentUserId = $oauth_service->tokeninfo()->userId;
+                    if (!empty($oauth_service->tokeninfo()->getUserId()) && !empty($oauth_service->tokeninfo()->getEmail())) {
+                        $this->currentUserId = $oauth_service->tokeninfo()->getUserId();
+                        $this->currentUserEmail = $oauth_service->tokeninfo()->getEmail();
                     } else {
                         echo 'Could not get current user ID!'.PHP_EOL;
                         exit(1);
                     }
                 } catch (Exception $e) {
                     print_r($e);
-                    //exit(1);
+                    exit(1);
                 }
             }
         }
 
         public function run(): void
         {
-            if (empty($this->autoReplyText)) {
-                echo 'AutoReply message is not set!'.PHP_EOL;
+            if (empty($this->autoReplyMessages)) {
+                echo 'AutoReply messages are not set!'.PHP_EOL;
                 exit(1);
             }
 
@@ -74,18 +84,80 @@
 
             $loopCount = 0;
             while(true) {
-                try {
-                    $loopCount++;
-                    if ($this->getGoogleClient()) {
-                        $this->peopleService = new Google\Service\PeopleService($this->googleClient);
-                        $this->chatService = new Google\Service\HangoutsChat($this->googleClient);
-                        echo 'Replying to messages since '.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime).PHP_EOL;
-                        $this->startRunTime = time();
 
-                        if ($this->checkSpaces()) {
-                            if ($loopCount > 20) {
-                                $this->pruneStatus();
-                                $loopCount = 0;
+                try {
+                    if ($this->getGoogleClient()) {
+
+                        /*
+
+                        $this->calendarService = new Google\Service\Calendar($this->googleClient);
+
+                        $postBodyItem = new \Google\Service\Calendar\FreeBusyRequestItem;
+                        $postBodyItem->setId('primary');
+
+                        $postBody = new \Google\Service\Calendar\FreeBusyRequest;
+                        $postBody->setTimeMin(date("c", strtotime('2024-11-14 06:35:00')));
+                        $postBody->setTimeMax(date("c", strtotime('2024-11-14 06:35:00')+600));
+                        $postBody->setTimeZone("Europe/London");
+                        $postBody->setItems([$postBodyItem]);
+
+                        $freeBusyCalendars = $this->calendarService->freebusy->query($postBody)->getCalendars();
+
+                        print_r($freeBusyCalendars['primary']);
+
+                        print_r($freeBusyCalendars['primary']->getBusy());
+                        exit;
+                        */
+
+                        /*
+                        print_r($this->calendarService->settings->listSettings());
+                        print_r($this->calendarService->settings->get('timezone')->getValue());
+                        print_r($this->calendarService->settings->get('locale')->getValue());
+                        exit;
+                        */
+
+                        $autoreply_enabled = false;
+                        $autoreply_type = 'default';
+                        $autoreply_until = 0;
+
+                        $this->getBusyTimes();
+
+                        foreach ($this->busyTimes as $busyTime) {
+                            if ($busyTime['start'] <= time() && $busyTime['end'] > time()) {
+                                echo 'Busy Time! '.date('c', $busyTime['start']).' - '.date('c', $busyTime['end']).' : '.$busyTime['type'].PHP_EOL;
+                                $autoreply_enabled = true;
+                                $autoreply_until = $busyTime['end'];
+                                $autoreply_type = $busyTime['type'];
+                                break;
+                            }
+                        }
+
+                        if ($autoreply_enabled) {
+                            echo 'Auto-reply enabled! Type: '.$autoreply_type.PHP_EOL;
+                            if (isset($this->autoReplyMessages[$autoreply_type])) {
+                                $this->autoReplyText = str_replace('###UNTIL_TIME###', date('H:i', $autoreply_until), $this->autoReplyMessages[$autoreply_type]);
+                                echo 'Message: '.$this->autoReplyText.PHP_EOL;
+                            } else {
+                                // No message set for this type, so do not auto reply
+                                $autoreply_enabled = false;
+                            }
+                        } else {
+                            echo 'No Auto-reply'.PHP_EOL;
+                        }
+
+                        $this->startRunTime = time();
+                        if ($autoreply_enabled) {
+                            $loopCount++;
+
+                            $this->peopleService = new Google\Service\PeopleService($this->googleClient);
+                            $this->chatService = new Google\Service\HangoutsChat($this->googleClient);
+                            echo 'Replying to messages since '.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime).PHP_EOL;
+
+                            if ($this->checkSpaces()) {
+                                if ($loopCount > 20) {
+                                    $this->pruneStatus();
+                                    $loopCount = 0;
+                                }
                             }
                         }
                         $this->saveStatus();
@@ -97,6 +169,145 @@
 
                 sleep($this->sleepTime);
             }
+        }
+
+        protected function getBusyTimes(): bool
+        {
+            if ($this->busyTimesLastRefresh < (time()-$this->busyTimesRefreshTime)) {
+
+                $currentBusyTimes = $this->busyTimes;
+
+                if ($this->getWorkingHours() && $this->getCalendarEvents()) {
+                    usort($this->busyTimes, function($a, $b) {
+                        if($a['start'] > $b['start']) {
+                            return 1;
+                        }
+                        elseif($a['start'] < $b['start']) {
+                            return -1;
+                        }
+                        else {
+                            return 0;
+                        }
+                    });
+                    $this->busyTimesLastRefresh = floor(time()/300)*300;
+                    echo 'Refreshed busyTimes'.PHP_EOL;
+                    return true;
+                }
+
+                $this->busyTimes = $currentBusyTimes;
+                return false;
+            }
+
+            return true;
+        }
+
+        protected function getCalendarEvents(): bool
+        {
+            try {
+                $this->calendarService = new Google\Service\Calendar($this->googleClient);
+
+                // Get the next 10 events on the user's calendar.
+                $optParams = array(
+                    'maxResults' => 10,
+                    'orderBy' => 'startTime',
+                    'singleEvents' => true,
+                    'timeMin' => date('c'),
+                    'timeMax' => date('c', strtotime('tomorrow')),
+                    'timeZone' => 'UTC',
+                    'eventTypes' => [
+                        'default', // Regular events
+                        'focusTime', // Focus time events.
+                        'fromGmail', // Events from Gmail.
+                        'outOfOffice', // Out of office events
+                    ],
+                );
+                $results = $this->calendarService->events->listEvents('primary', $optParams);
+                $calendar_events = $results->getItems();
+
+                foreach ($calendar_events as $calendar_event) {
+                    $attending = false;
+
+                    if (!empty($calendar_event->getAttendees())) {
+                        foreach ($calendar_event->getAttendees() as $attendee) {
+                            if ($attendee->getEmail() == $this->currentUserEmail) {
+                                if ($attendee->getResponseStatus() == 'accepted' || $attendee->getResponseStatus() == 'tentative') {
+                                    $attending = true;
+                                }
+                            }
+                        }
+                    } else {
+                        $attending = true;
+                    }
+
+                    if ($attending || $calendar_event->getCreator()->getEmail() == $this->currentUserEmail) {
+                        $start = $calendar_event->getStart()->getDateTime();
+                        if (empty($start)) {
+                            $start = $calendar_event->getStart()->getDate().'T00:00:00Z';
+                        }
+                        $end = $calendar_event->getEnd()->getDateTime();
+                        if (empty($end)) {
+                            $end = $calendar_event->getEnd()->getDate().'T00:00:00Z';
+                        }
+
+                        $this->busyTimes[] = [
+                            'start' => strtotime($start),
+                            'end' => strtotime($end),
+                            'type' => ($calendar_event->getEventType()=='default' || $calendar_event->getEventType()=='fromGmail'?'inMeeting':$calendar_event->getEventType()),
+                        ];
+                    }
+                }
+            } catch (Exception $e) {
+                print_r($e);
+                return false;
+            }
+
+            return true;
+        }
+
+        protected function getWorkingHours(): bool
+        {
+            for($x = 0; $x <= 2; $x++) {
+                $time = strtotime('today + '.$x.' day');
+                foreach($this->workHours as $dayOfWeek => $workHours) {
+                    if (date('N', $time) == $dayOfWeek) {
+                        $this->processWorkHours($workHours, date('Y-m-d', $time));
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        protected function processWorkHours($workHours, $date): bool
+        {
+            if (!empty($workHours[0][0]) && !empty($workHours[1][1])) {
+                $this->busyTimes[strtotime($date.'T00:00:00Z')] = [
+                    'start' => strtotime($date.'T00:00:00Z'),
+                    'end' => strtotime($date.'T'.$workHours[0][0].':00Z'),
+                    'type' => 'beforeWork',
+                ];
+                ;
+                if (!empty($workHours[0][1]) && !empty($workHours[1][0])) {
+                    $this->busyTimes[strtotime($date.'T'.$workHours[0][1].':00Z')] = [
+                        'start' => strtotime($date.'T'.$workHours[0][1].':00Z'),
+                        'end' =>  strtotime($date.'T'.$workHours[1][0].':00Z'),
+                        'type' => 'lunchTime',
+                    ];
+                }
+                $this->busyTimes[strtotime($date.'T'.$workHours[1][1].':00Z')] = [
+                    'start' => strtotime($date.'T'.$workHours[1][1].':00Z'),
+                    'end' => strtotime(date('Y-m-d', strtotime($date.' + 1 day')).'T00:00:00Z'),
+                    'type' => 'afterWork',
+                ];
+            } else {
+                $this->busyTimes[strtotime($date.'T00:00:00Z')] = [
+                    'start' => strtotime($date.'T00:00:00Z'),
+                    'end' => strtotime(date('Y-m-d', strtotime($date.' + 1 day')).'T00:00:00Z'),
+                    'type' => 'outOfOffice',
+                ];
+            }
+
+            return true;
         }
 
         /**
@@ -112,6 +323,8 @@
             $this->googleClient->setAccessType('offline');
             $this->googleClient->setRedirectUri('http://localhost/');
 
+            //Required to get current user Email
+            $this->googleClient->addScope('email');
             //Required to get current user ID
             $this->googleClient->addScope('https://www.googleapis.com/auth/userinfo.profile');
             //Required to get chat spaces
@@ -122,6 +335,11 @@
             $this->googleClient->addScope('https://www.googleapis.com/auth/chat.messages.create');
             //Required to get display names of senders
             $this->googleClient->addScope('https://www.googleapis.com/auth/contacts.readonly');
+            //Required to get calendar settings
+            $this->googleClient->addScope('https://www.googleapis.com/auth/calendar.settings.readonly');
+            //Required to get calendar events
+            $this->googleClient->addScope('https://www.googleapis.com/auth/calendar.events.readonly');
+            $this->googleClient->addScope('https://www.googleapis.com/auth/calendar.readonly');
 
             // Load previously authorized token from a file, if it exists.
             if (file_exists($this->tokenPath)) {
@@ -228,6 +446,8 @@
             }
 
             try {
+                //echo 'Processing space '.$space->name.PHP_EOL;
+
                 $messages = $this->chatService->spaces_messages->listSpacesMessages(
                     $space->name,
                     [
@@ -273,7 +493,8 @@
                 //Attempt to get senders display name
                 $display_name = $this->getDisplayName($message->getSender()->getName());
 
-                echo 'MESSAGE FROM: '.($display_name ?: 'Unknown').' '.$message->getText().PHP_EOL;
+                echo 'MESSAGE FROM: '.($display_name ?: 'Unknown').PHP_EOL;
+                echo //' '.$message->getText().PHP_EOL;
 
                 $space_thread_key = $message->getSpace()->getName().'_'.$message->getThread()->getThreadKey();
                 if ($this->checkRecentlySent($space_thread_key)) {

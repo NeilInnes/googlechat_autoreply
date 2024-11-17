@@ -1,3 +1,5 @@
+user.env
+command.sh
 .idea/
 storage/*
 vendor/

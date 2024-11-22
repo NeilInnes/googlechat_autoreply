@@ -1,6 +1,9 @@
 <?php
 
+    use Google\Service\Calendar;
+    use Google\Service\HangoutsChat;
     use Google\Service\HangoutsChat\Message;
+    use Google\Service\PeopleService;
     use Google\Service\PeopleService\Person;
 
     class AutoReply {
@@ -9,26 +12,21 @@
         protected bool $ignoreBots = true;
         protected int $sleepTime = 30;
 
-        protected string $tokenPath = 'storage/token.json';
-        protected string $credentialsPath = 'storage/credentials.json';
         protected string $statusPath = 'storage/status.srz';
 
+        protected int $authFailures = 0;
         protected int $lastRunTime = 0;
         protected int $startRunTime = 0;
         protected array $sentReplies = [];
         protected int $repeatDelay = 1800;
         protected array $workHours = [];
-        protected string $currentUserId = '';
-        protected string $currentUserEmail = '';
         protected array $busyTimes = [];
         protected int $busyTimesLastRefresh = 0;
         protected int $busyTimesRefreshTime = 300;
 
-        protected Google\Client $googleClient;
-        protected Google\Service\PeopleService $peopleService;
-        protected Google\Service\HangoutsChat $chatService;
-
-        protected Google\Service\Calendar $calendarService;
+        protected PeopleService $peopleService;
+        protected HangoutsChat $chatService;
+        protected Calendar $calendarService;
 
         public function __construct($autoReplyMessages, $repeatDelay, $work_hours) {
             $this->autoReplyMessages = $autoReplyMessages;
@@ -43,42 +41,25 @@
                 exit(1);
             }
 
-            if (!file_exists($this->tokenPath) && !is_writable(dirname($this->tokenPath))) {
-                echo $this->tokenPath.' is not writable!'.PHP_EOL;
-                exit(1);
-            }
             if (!file_exists($this->statusPath) && !is_writable(dirname($this->statusPath))) {
                 echo $this->statusPath.' is not writable!'.PHP_EOL;
                 exit(1);
             }
-            if (!file_exists($this->credentialsPath)) {
-                echo $this->credentialsPath.' does not exist!'.PHP_EOL;
+
+            if (empty($this->autoReplyMessages)) {
+                echo 'AutoReply messages are not set!'.PHP_EOL;
                 exit(1);
             }
 
-            if ($this->getGoogleClient()) {
-                try {
-                    $oauth_service = new Google\Service\Oauth2($this->googleClient);
-                    if (!empty($oauth_service->tokeninfo()->getUserId()) && !empty($oauth_service->tokeninfo()->getEmail())) {
-                        $this->currentUserId = $oauth_service->tokeninfo()->getUserId();
-                        $this->currentUserEmail = $oauth_service->tokeninfo()->getEmail();
-                    } else {
-                        echo 'Could not get current user ID!'.PHP_EOL;
-                        exit(1);
-                    }
-                } catch (Exception $e) {
-                    print_r($e);
-                    exit(1);
-                }
+            if (!Authorisation::loadGoogleClient()) {
+                echo 'Authorisation failed'.PHP_EOL;
+                echo Authorisation::getError();
+                exit(1);
             }
         }
 
         public function run(): void
         {
-            if (empty($this->autoReplyMessages)) {
-                echo 'AutoReply messages are not set!'.PHP_EOL;
-                exit(1);
-            }
 
             $this->loadStatus();
 
@@ -86,11 +67,12 @@
             while(true) {
 
                 try {
-                    if ($this->getGoogleClient()) {
+                    if (Authorisation::loadGoogleClient()) {
+                        $this->authFailures = 0;
 
                         /*
 
-                        $this->calendarService = new Google\Service\Calendar($this->googleClient);
+                        $this->calendarService = new Google\Service\Calendar(Authorisation::getGoogleClient());
 
                         $postBodyItem = new \Google\Service\Calendar\FreeBusyRequestItem;
                         $postBodyItem->setId('primary');
@@ -135,6 +117,7 @@
                         if ($autoreply_enabled) {
                             echo 'Auto-reply enabled! Type: '.$autoreply_type.PHP_EOL;
                             if (isset($this->autoReplyMessages[$autoreply_type])) {
+                                //TODO what about events going over to the next day?
                                 $this->autoReplyText = str_replace('###UNTIL_TIME###', date('H:i', $autoreply_until), $this->autoReplyMessages[$autoreply_type]);
                                 echo 'Message: '.$this->autoReplyText.PHP_EOL;
                             } else {
@@ -149,8 +132,8 @@
                         if ($autoreply_enabled) {
                             $loopCount++;
 
-                            $this->peopleService = new Google\Service\PeopleService($this->googleClient);
-                            $this->chatService = new Google\Service\HangoutsChat($this->googleClient);
+                            $this->peopleService = new PeopleService(Authorisation::getGoogleClient());
+                            $this->chatService = new HangoutsChat(Authorisation::getGoogleClient());
                             echo 'Replying to messages since '.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime).PHP_EOL;
 
                             if ($this->checkSpaces()) {
@@ -161,6 +144,15 @@
                             }
                         }
                         $this->saveStatus();
+                    } else {
+                        echo 'Authorisation failed'.PHP_EOL;
+                        echo Authorisation::getError();
+                        $this->authFailures++;
+                        if ($this->authFailures > 60) {
+                            echo 'Too many authorisation failures - exiting'.PHP_EOL;
+                            exit(1);
+                        }
+                        sleep($this->sleepTime);
                     }
                 } catch (Exception $e) {
                     print_r($e);
@@ -204,7 +196,7 @@
         protected function getCalendarEvents(): bool
         {
             try {
-                $this->calendarService = new Google\Service\Calendar($this->googleClient);
+                $this->calendarService = new Calendar(Authorisation::getGoogleClient());
 
                 // Get the next 10 events on the user's calendar.
                 $optParams = array(
@@ -229,7 +221,7 @@
 
                     if (!empty($calendar_event->getAttendees())) {
                         foreach ($calendar_event->getAttendees() as $attendee) {
-                            if ($attendee->getEmail() == $this->currentUserEmail) {
+                            if ($attendee->getEmail() == Authorisation::getUserEmail()) {
                                 if ($attendee->getResponseStatus() == 'accepted' || $attendee->getResponseStatus() == 'tentative') {
                                     $attending = true;
                                 }
@@ -239,7 +231,7 @@
                         $attending = true;
                     }
 
-                    if ($attending || $calendar_event->getCreator()->getEmail() == $this->currentUserEmail) {
+                    if ($attending || $calendar_event->getCreator()->getEmail() == Authorisation::getUserEmail()) {
                         $start = $calendar_event->getStart()->getDateTime();
                         if (empty($start)) {
                             $start = $calendar_event->getStart()->getDate().'T00:00:00Z';
@@ -307,80 +299,6 @@
                 ];
             }
 
-            return true;
-        }
-
-        /**
-         * Generates an authorized API client.
-         *
-         * @return bool If an authorized client has been acquired
-         */
-        protected function getGoogleClient(): bool
-        {
-            $this->googleClient = new Google\Client();
-            $this->googleClient->setApplicationName('Google Chat AutoReply');
-            $this->googleClient->setAuthConfig($this->credentialsPath);
-            $this->googleClient->setAccessType('offline');
-            $this->googleClient->setRedirectUri('http://localhost/');
-
-            //Required to get current user Email
-            $this->googleClient->addScope('email');
-            //Required to get current user ID
-            $this->googleClient->addScope('https://www.googleapis.com/auth/userinfo.profile');
-            //Required to get chat spaces
-            $this->googleClient->addScope('https://www.googleapis.com/auth/chat.spaces.readonly');
-            //Required to read chat messages
-            $this->googleClient->addScope('https://www.googleapis.com/auth/chat.messages.readonly');
-            //Required to send chat messages
-            $this->googleClient->addScope('https://www.googleapis.com/auth/chat.messages.create');
-            //Required to get display names of senders
-            $this->googleClient->addScope('https://www.googleapis.com/auth/contacts.readonly');
-            //Required to get calendar settings
-            $this->googleClient->addScope('https://www.googleapis.com/auth/calendar.settings.readonly');
-            //Required to get calendar events
-            $this->googleClient->addScope('https://www.googleapis.com/auth/calendar.events.readonly');
-            $this->googleClient->addScope('https://www.googleapis.com/auth/calendar.readonly');
-
-            // Load previously authorized token from a file, if it exists.
-            if (file_exists($this->tokenPath)) {
-                $accessToken = json_decode(file_get_contents($this->tokenPath), true);
-                $this->googleClient->setAccessToken($accessToken);
-            }
-
-            // If there is no previous token, or it's expired.
-            if ($this->googleClient->isAccessTokenExpired()) {
-                // Refresh the token if possible, else fetch a new one.
-                if ($this->googleClient->getRefreshToken()) {
-                    $this->googleClient->fetchAccessTokenWithRefreshToken($this->googleClient->getRefreshToken());
-                } else {
-                    // Request authorization from the user.
-                    $authUrl = $this->googleClient->createAuthUrl();
-                    printf("Open the following link in your browser:\n%s\n", $authUrl);
-                    print 'Enter URL you were redirected to: ';
-                    $redirectUrl = trim(fgets(STDIN));
-                    $query_string = parse_url($redirectUrl, PHP_URL_QUERY);
-                    parse_str($query_string, $result);
-                    if (!isset($result['code'])) {
-                        return false;
-                    }
-                    $authCode = $result['code'];
-
-                    // Exchange authorization code for an access token.
-                    $accessToken = $this->googleClient->fetchAccessTokenWithAuthCode($authCode);
-                    $this->googleClient->setAccessToken($accessToken);
-
-                    // Check to see if there was an error.
-                    if (array_key_exists('error', $accessToken)) {
-                        echo implode(', ', $accessToken);
-                        return false;
-                    }
-                }
-                // Save the token to a file.
-                if (!file_exists(dirname($this->tokenPath))) {
-                    mkdir(dirname($this->tokenPath), 0700, true);
-                }
-                file_put_contents($this->tokenPath, json_encode($this->googleClient->getAccessToken()));
-            }
             return true;
         }
 
@@ -486,7 +404,7 @@
                 }
 
                 //Ignore replies from this user
-                if ($message->getSender()->getName() == 'users/'.$this->currentUserId) {
+                if ($message->getSender()->getName() == 'users/'.Authorisation::getUserId()) {
                     return true;
                 }
 

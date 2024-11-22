@@ -4,6 +4,7 @@
     date_default_timezone_set('UTC');
     set_time_limit(0);
     ini_set('display_errors', 1);
+    require('src/Authorisation.php');
     require('src/AutoReply.php');
 
     $work_hours = [];
@@ -57,11 +58,5 @@
     }
 
     $class = new AutoReply($messages, getenv('AUTOREPLY_REPEAT_DELAY'), $work_hours);
-    $options = getopt("",["setup::"]);
-    if (!isset($options['setup'])) {
-        $class->run();
-        exit(1);
-    } else {
-        echo 'Setup complete!';
-        exit(0);
-    }
+    $class->run();
+    exit(1);

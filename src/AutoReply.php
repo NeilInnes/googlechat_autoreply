@@ -307,6 +307,9 @@
             if (file_exists($this->statusPath)) {
                 $status = @unserialize(file_get_contents($this->statusPath));
                 $this->lastRunTime = $status['last_run'];
+                if ($this->lastRunTime < time()-600) {
+                    $this->lastRunTime = time()-600;
+                }
             } else {
                 $this->lastRunTime = time();
             }

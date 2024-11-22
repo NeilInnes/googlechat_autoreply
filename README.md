@@ -87,9 +87,9 @@ docker-compose build
 chmod -R ugo+rwx storage
 ```
 
-4. Run setup and authorise your account via Google:
+4. Authorise your account via Google:
 ```shell
-docker run --rm -it -v "$PWD/storage:/app/storage:Z" googlechat_autoreply php run.php --setup
+docker run --rm -it -v "$PWD/storage:/app/storage:Z" googlechat_autoreply php auth.php
 ```
 
 5. Start the service:

@@ -37,12 +37,24 @@
     ];
 
     $messages = [];
-    $messages['inMeeting'] = getenv('AUTOREPLY_MEETING_MESSAGE');
-    $messages['focusTime'] = getenv('AUTOREPLY_FOCUSTIME_MESSAGE');
-    $messages['outOfOffice'] = getenv('AUTOREPLY_OUTOFOFFICE_MESSAGE');
-    $messages['beforeWork'] = getenv('AUTOREPLY_BEFOREWORK_MESSAGE');
-    $messages['afterWork'] = getenv('AUTOREPLY_AFTERWORK_MESSAGE');
-    $messages['lunchTime'] = getenv('AUTOREPLY_LUNCHTIME_MESSAGE');
+    if (!empty(getenv('AUTOREPLY_MEETING_MESSAGE'))) {
+        $messages['inMeeting'] = getenv('AUTOREPLY_MEETING_MESSAGE');
+    }
+    if (!empty(getenv('AUTOREPLY_FOCUSTIME_MESSAGE'))) {
+        $messages['focusTime'] = getenv('AUTOREPLY_FOCUSTIME_MESSAGE');
+    }
+    if (!empty(getenv('AUTOREPLY_OUTOFOFFICE_MESSAGE'))) {
+        $messages['outOfOffice'] = getenv('AUTOREPLY_OUTOFOFFICE_MESSAGE');
+    }
+    if (!empty(getenv('AUTOREPLY_BEFOREWORK_MESSAGE'))) {
+        $messages['beforeWork'] = getenv('AUTOREPLY_BEFOREWORK_MESSAGE');
+    }
+    if (!empty(getenv('AUTOREPLY_AFTERWORK_MESSAGE'))) {
+        $messages['afterWork'] = getenv('AUTOREPLY_AFTERWORK_MESSAGE');
+    }
+    if (!empty(getenv('AUTOREPLY_LUNCHTIME_MESSAGE'))) {
+        $messages['lunchTime'] = getenv('AUTOREPLY_LUNCHTIME_MESSAGE');
+    }
 
     $class = new AutoReply($messages, getenv('AUTOREPLY_REPEAT_DELAY'), $work_hours);
     $options = getopt("",["setup::"]);

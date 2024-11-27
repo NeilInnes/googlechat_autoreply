@@ -116,8 +116,8 @@
                                     //TODO what about events going over to the next day?
                                     $this->autoReplyText = str_replace('###UNTIL_TIME###', date('H:i', $autoreply_until), $this->autoReplyMessages[$autoreply_type]);
                                     echo 'Message: '.$this->autoReplyText.PHP_EOL;
+                                    break;
                                 }
-                                break;
                             }
                         }
 

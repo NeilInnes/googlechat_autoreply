@@ -107,23 +107,22 @@
                         foreach ($this->busyTimes as $busyTime) {
                             if ($busyTime['start'] <= time() && $busyTime['end'] > time()) {
                                 echo 'Busy Time! '.date('c', $busyTime['start']).' - '.date('c', $busyTime['end']).' : '.$busyTime['type'].PHP_EOL;
-                                $autoreply_enabled = true;
-                                $autoreply_until = $busyTime['end'];
-                                $autoreply_type = $busyTime['type'];
+
+                                if (isset($this->autoReplyMessages[$busyTime['type']])) {
+                                    $autoreply_until = $busyTime['end'];
+                                    $autoreply_type = $busyTime['type'];
+                                    $autoreply_enabled = true;
+
+                                    //TODO what about events going over to the next day?
+                                    $this->autoReplyText = str_replace('###UNTIL_TIME###', date('H:i', $autoreply_until), $this->autoReplyMessages[$autoreply_type]);
+                                    echo 'Message: '.$this->autoReplyText.PHP_EOL;
+                                }
                                 break;
                             }
                         }
 
                         if ($autoreply_enabled) {
                             echo 'Auto-reply enabled! Type: '.$autoreply_type.PHP_EOL;
-                            if (isset($this->autoReplyMessages[$autoreply_type])) {
-                                //TODO what about events going over to the next day?
-                                $this->autoReplyText = str_replace('###UNTIL_TIME###', date('H:i', $autoreply_until), $this->autoReplyMessages[$autoreply_type]);
-                                echo 'Message: '.$this->autoReplyText.PHP_EOL;
-                            } else {
-                                // No message set for this type, so do not auto reply
-                                $autoreply_enabled = false;
-                            }
                         } else {
                             echo 'No Auto-reply'.PHP_EOL;
                         }

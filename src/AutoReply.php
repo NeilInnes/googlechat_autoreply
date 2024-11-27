@@ -108,7 +108,7 @@
                             if ($busyTime['start'] <= time() && $busyTime['end'] > time()) {
                                 echo 'Busy Time! '.date('c', $busyTime['start']).' - '.date('c', $busyTime['end']).' : '.$busyTime['type'].PHP_EOL;
 
-                                if (isset($this->autoReplyMessages[$busyTime['type']])) {
+                                if (!empty($this->autoReplyMessages[$busyTime['type']])) {
                                     $autoreply_until = $busyTime['end'];
                                     $autoreply_type = $busyTime['type'];
                                     $autoreply_enabled = true;

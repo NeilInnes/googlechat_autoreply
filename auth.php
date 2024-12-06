@@ -1,16 +1,14 @@
 <?php
-    require __DIR__.'/vendor/autoload.php';
-    error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_STRICT & ~E_DEPRECATED);
-    date_default_timezone_set('UTC');
-    set_time_limit(0);
-    ini_set('display_errors', 1);
-    require('src/Authorisation.php');
+    $loader = require __DIR__.'/vendor/autoload.php';
+    $loader->add('GoogleChatAutoReply', 'src/');
+    \GoogleChatAutoReply\Output::init();
+    \GoogleChatAutoReply\Output::set_output_level(4);
 
-    if (Authorisation::loadGoogleClient(true)) {
+    if (\GoogleChatAutoReply\Authorisation::loadGoogleClient(true)) {
         echo 'Authorisation successful'.PHP_EOL;
         exit(0);
     } else {
         echo 'Authorisation failed'.PHP_EOL;
-        echo Authorisation::getError();
+        echo \GoogleChatAutoReply\Authorisation::getError();
         exit(1);
     }

@@ -1,5 +1,7 @@
 <?php
 
+    namespace GoogleChatAutoReply;
+
     use Google\Service\Calendar;
     use Google\Service\HangoutsChat;
     use Google\Service\HangoutsChat\Message;
@@ -37,23 +39,23 @@
             date_default_timezone_set('UTC');
 
             if (php_sapi_name() != 'cli') {
-                echo 'This application must be run on the command line!'.PHP_EOL;
+                Output::fatal('This application must be run on the command line!');
                 exit(1);
             }
 
             if (!file_exists($this->statusPath) && !is_writable(dirname($this->statusPath))) {
-                echo $this->statusPath.' is not writable!'.PHP_EOL;
+                Output::fatal($this->statusPath.' is not writable!');
                 exit(1);
             }
 
             if (empty($this->autoReplyMessages)) {
-                echo 'AutoReply messages are not set!'.PHP_EOL;
+                Output::fatal('AutoReply messages are not set!');
                 exit(1);
             }
 
             if (!Authorisation::loadGoogleClient()) {
-                echo 'Authorisation failed'.PHP_EOL;
-                echo Authorisation::getError();
+                Output::fatal('Authorisation failed');
+                Output::error(Authorisation::getError());
                 exit(1);
             }
         }
@@ -109,7 +111,7 @@
 
                         foreach ($this->busyTimes as $busyTime) {
                             if ($busyTime['start'] <= time() && $busyTime['end'] > time()) {
-                                echo 'Busy Time! '.date('c', $busyTime['start']).' - '.date('c', $busyTime['end']).' : '.$busyTime['type'].PHP_EOL;
+                                Output::info('Busy Time! '.date('c', $busyTime['start']).' - '.date('c', $busyTime['end']).' : '.$busyTime['type']);
 
                                 if (!empty($this->autoReplyMessages[$busyTime['type']])) {
                                     $autoreply_until = $busyTime['end'];
@@ -118,16 +120,16 @@
 
                                     //TODO what about events going over to the next day?
                                     $this->autoReplyText = str_replace('###UNTIL_TIME###', date('H:i', $autoreply_until), $this->autoReplyMessages[$autoreply_type]);
-                                    echo 'Message: '.$this->autoReplyText.PHP_EOL;
+                                    Output::debug('Message: '.$this->autoReplyText);
                                     break;
                                 }
                             }
                         }
 
                         if ($autoreply_enabled) {
-                            echo 'Auto-reply enabled! Type: '.$autoreply_type.PHP_EOL;
+                            Output::info('Auto-reply enabled! Type: '.$autoreply_type);
                         } else {
-                            echo 'No Auto-reply'.PHP_EOL;
+                            Output::info('No Auto-reply');
                         }
 
                         $this->startRunTime = time();
@@ -136,7 +138,7 @@
 
                             $this->peopleService = new PeopleService(Authorisation::getGoogleClient());
                             $this->chatService = new HangoutsChat(Authorisation::getGoogleClient());
-                            echo 'Replying to messages since '.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime).PHP_EOL;
+                            Output::debug('Replying to messages since '.date('Y-m-d\TH:I:s-00:00', $this->lastRunTime));
 
                             if ($this->checkSpaces()) {
                                 if ($loopCount > 20) {
@@ -147,21 +149,21 @@
                         }
                         $this->saveStatus();
                     } else {
-                        echo 'Authorisation failed'.PHP_EOL;
-                        echo Authorisation::getError();
+                        Output::warn('Authorisation failed');
+                        Output::warn(Authorisation::getError());
                         $this->authFailures++;
                         if ($this->authFailures > 60) {
-                            echo 'Too many authorisation failures - exiting'.PHP_EOL;
+                            Output::fatal('Too many authorisation failures - exiting');
                             exit(1);
                         }
                     }
-                } catch (Exception $e) {
-                    print_r($e);
+                } catch (\Exception $e) {
+                    Output::error(print_r($e, true));
                     //exit(1);
                 }
 
                 if (time() >= ($stop_time-$this->sleepTime)) {
-                    echo 'Hit max runtime - restarting'.PHP_EOL;
+                    Output::fatal('Hit max runtime - restarting');
                     exit(0);
                 }
 
@@ -188,7 +190,7 @@
                         }
                     });
                     $this->busyTimesLastRefresh = floor(time()/300)*300;
-                    echo 'Refreshed busyTimes'.PHP_EOL;
+                    Output::debug('Refreshed busyTimes');
                     return true;
                 }
 
@@ -254,7 +256,7 @@
                         ];
                     }
                 }
-            } catch (Exception $e) {
+            } catch (\Exception $e) {
                 print_r($e);
                 return false;
             }
@@ -357,7 +359,7 @@
                 }
 
                 return true;
-            } catch (Exception $e) {
+            } catch (\Exception $e) {
                 print_r($e);
                 //exit(1);
             }
@@ -373,7 +375,7 @@
             }
 
             try {
-                //echo 'Processing space '.$space->name.PHP_EOL;
+                Output::verbose('Processing space '.$space->name);
 
                 $messages = $this->chatService->spaces_messages->listSpacesMessages(
                     $space->name,
@@ -381,7 +383,7 @@
                         'orderBy' => 'create_time DESC',
                         'pageSize' => 1,
                         'showDeleted' => false,
-                        'filter' => 'create_time > "'.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime).'"'
+                        'filter' => 'create_time > "'.date('Y-m-d\TH:I:s-00:00', $this->lastRunTime).'"'
                     ]
                 )->getMessages();
 
@@ -397,7 +399,7 @@
                 }
 
                 return true;
-            } catch (Exception $e) {
+            } catch (\Exception $e) {
                 print_r($e);
             }
 
@@ -420,22 +422,22 @@
                 //Attempt to get senders display name
                 $display_name = $this->getDisplayName($message->getSender()->getName());
 
-                echo 'MESSAGE FROM: '.($display_name ?: 'Unknown').PHP_EOL;
-                echo //' '.$message->getText().PHP_EOL;
+                Output::debug('MESSAGE FROM: '.($display_name ?: 'Unknown'));
+                Output::verbose($message->getText());
 
                 $space_thread_key = $message->getSpace()->getName().'_'.$message->getThread()->getThreadKey();
                 if ($this->checkRecentlySent($space_thread_key)) {
-                    echo ' - ignoring; recently auto-replied'.PHP_EOL;
+                    Output::debug(' - ignoring; recently auto-replied');
                     return true;
                 };
 
                 if ($this->sendReply($message, $display_name)) {
-                    echo ' - auto-replied'.PHP_EOL;
+                    Output::debug(' - auto-replied');
                     $this->storeRecentlySent($space_thread_key);
                 }
 
                 return true;
-            } catch (Exception $e) {
+            } catch (\Exception $e) {
                 print_r($e);
             }
 
@@ -460,7 +462,7 @@
                         }
                     }
                 }
-            } catch (Exception $e) {
+            } catch (\Exception $e) {
                 print_r($e);
             }
 
@@ -484,7 +486,7 @@
                 if ($replyMessage instanceof Message) {
                     return true;
                 }
-            } catch (Exception $e) {
+            } catch (\Exception $e) {
                 print_r($e);
             }
 

@@ -1,11 +1,8 @@
 <?php
-    require __DIR__.'/vendor/autoload.php';
-    error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_STRICT & ~E_DEPRECATED);
-    date_default_timezone_set('UTC');
-    set_time_limit(0);
-    ini_set('display_errors', 1);
-    require('src/Authorisation.php');
-    require('src/AutoReply.php');
+    $loader = require __DIR__.'/vendor/autoload.php';
+    $loader->add('GoogleChatAutoReply', 'src/');
+    \GoogleChatAutoReply\Output::init();
+    \GoogleChatAutoReply\Output::set_output_level(4);
 
     $work_hours = [];
     $work_hours[1] = [
@@ -57,6 +54,6 @@
         $messages['lunchTime'] = getenv('AUTOREPLY_LUNCHTIME_MESSAGE');
     }
 
-    $class = new AutoReply($messages, getenv('AUTOREPLY_REPEAT_DELAY'), $work_hours);
+    $class = new \GoogleChatAutoReply\AutoReply($messages, getenv('AUTOREPLY_REPEAT_DELAY'), $work_hours);
     $class->run();
     exit(1);

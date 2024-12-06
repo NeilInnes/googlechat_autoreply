@@ -19,7 +19,7 @@
         protected static function output($text, $level): void
         {
             if (!empty($text) && $level <= static::$output_level) {
-                $prepend = date('Y-m-d H:I:s').' ['.static::get_output_level_text($level).'] ';
+                $prepend = date('Y-m-d H:i:s').' ['.static::get_output_level_text($level).'] ';
                 echo $prepend.str_replace("\n", "\n".$prepend, $text).PHP_EOL;
             }
         }

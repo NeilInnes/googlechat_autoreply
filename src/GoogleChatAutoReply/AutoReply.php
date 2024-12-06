@@ -111,7 +111,7 @@
 
                         foreach ($this->busyTimes as $busyTime) {
                             if ($busyTime['start'] <= time() && $busyTime['end'] > time()) {
-                                Output::info('Busy Time! '.date('c', $busyTime['start']).' - '.date('c', $busyTime['end']).' : '.$busyTime['type']);
+                                Output::debug('Busy Time! '.date('c', $busyTime['start']).' - '.date('c', $busyTime['end']).' : '.$busyTime['type']);
 
                                 if (!empty($this->autoReplyMessages[$busyTime['type']])) {
                                     $autoreply_until = $busyTime['end'];
@@ -138,7 +138,7 @@
 
                             $this->peopleService = new PeopleService(Authorisation::getGoogleClient());
                             $this->chatService = new HangoutsChat(Authorisation::getGoogleClient());
-                            Output::debug('Replying to messages since '.date('Y-m-d\TH:I:s-00:00', $this->lastRunTime));
+                            Output::debug('Replying to messages since '.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime));
 
                             if ($this->checkSpaces()) {
                                 if ($loopCount > 20) {
@@ -383,7 +383,7 @@
                         'orderBy' => 'create_time DESC',
                         'pageSize' => 1,
                         'showDeleted' => false,
-                        'filter' => 'create_time > "'.date('Y-m-d\TH:I:s-00:00', $this->lastRunTime).'"'
+                        'filter' => 'create_time > "'.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime).'"'
                     ]
                 )->getMessages();
 

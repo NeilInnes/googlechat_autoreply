@@ -1,5 +1,7 @@
 <?php
 
+    namespace GoogleChatAutoReply;
+
     use Google\Service\Oauth2 as GoogleOauth2;
     use Google\Client as GoogleClient;
 
@@ -89,7 +91,7 @@
                 } else {
                     static::$error = 'Could not get current user ID!'.PHP_EOL;
                 }
-            } catch (Exception $e) {
+            } catch (\Exception $e) {
                 static::$error = 'Error: '.$e->getMessage();
             }
 
@@ -104,17 +106,20 @@
                 static::$googleClient->setAccessToken($accessToken);
             }
             // If there is no previous token, or it's expired.
-            if (static::$googleClient->isAccessTokenExpired() && static::$googleClient->getRefreshToken()) {
-                echo 'Refreshing Token'.PHP_EOL;
-                // Refresh the token if possible, else fetch a new one.
-                static::$googleClient->fetchAccessTokenWithRefreshToken(static::$googleClient->getRefreshToken());
+            if (static::$googleClient->isAccessTokenExpired()) {
+                $refresh_token = static::$googleClient->getRefreshToken();
+                if (!empty($refresh_token)) {
+                    Output::info('Refreshing Token');
+                    // Refresh the token if possible, else fetch a new one.
+                    static::$googleClient->fetchAccessTokenWithRefreshToken($refresh_token);
 
-                if (!static::$googleClient->isAccessTokenExpired()) {
-                    if (!static::saveToken()) {
-                        static::$error = 'Could not save token';
-                        return false;
+                    if (!static::$googleClient->isAccessTokenExpired()) {
+                        if (!static::saveToken()) {
+                            static::$error = 'Could not save token';
+                            return false;
+                        }
+                        return true;
                     }
-                    return true;
                 }
             }
 
@@ -147,8 +152,7 @@
             if (static::$googleClient->isAccessTokenExpired()) {
                 // Request authorization from the user.
                 $authUrl = static::$googleClient->createAuthUrl();
-                printf("Open the following link in your browser:\n%s\n", $authUrl);
-                print 'Enter URL you were redirected to: ';
+                printf("Open the following link in your browser:\n%s\nEnter URL you were redirected to:\n", $authUrl);
                 $redirectUrl = trim(fgets(STDIN));
                 $query_string = parse_url($redirectUrl, PHP_URL_QUERY);
                 parse_str($query_string, $result);

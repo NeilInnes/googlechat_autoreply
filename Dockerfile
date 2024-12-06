@@ -3,9 +3,9 @@ FROM php:8.2-cli-alpine AS base
 FROM base AS build
 
 WORKDIR /app
-COPY . /app
 COPY --from=composer/composer:latest-bin /composer /usr/bin/composer
 RUN apk --no-cache add zip
+COPY . /app
 RUN composer install --prefer-dist --no-interaction --no-scripts --no-dev --no-progress -o
 
 FROM base AS run

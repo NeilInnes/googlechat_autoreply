@@ -60,6 +60,9 @@
 
         public function run(): void
         {
+            // 1 hour runtime
+            set_time_limit(3600);
+            $stop_time = (time()+3600);
 
             $this->loadStatus();
 
@@ -151,11 +154,15 @@
                             echo 'Too many authorisation failures - exiting'.PHP_EOL;
                             exit(1);
                         }
-                        sleep($this->sleepTime);
                     }
                 } catch (Exception $e) {
                     print_r($e);
                     //exit(1);
+                }
+
+                if (time() >= ($stop_time-$this->sleepTime)) {
+                    echo 'Hit max runtime - restarting'.PHP_EOL;
+                    exit(0);
                 }
 
                 sleep($this->sleepTime);

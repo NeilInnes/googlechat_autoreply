@@ -11,7 +11,7 @@
     class AutoReply {
         protected string $autoReplyText = '';
         protected array $autoReplyMessages = [];
-        protected bool $ignoreBots = false;
+        protected bool $ignoreBots = true;
         protected int $sleepTime = 30;
 
         protected string $statusPath = 'storage/status.srz';

@@ -11,7 +11,7 @@
     class AutoReply {
         protected string $autoReplyText = '';
         protected array $autoReplyMessages = [];
-        protected bool $ignoreBots = true;
+        protected bool $ignoreBots = false;
         protected int $sleepTime = 30;
 
         protected string $statusPath = 'storage/status.srz';
@@ -21,6 +21,7 @@
         protected int $startRunTime = 0;
         protected array $sentReplies = [];
         protected int $repeatDelay = 1800;
+        protected int $replyDelay = 300;
         protected array $workHours = [];
         protected array $busyTimes = [];
         protected int $busyTimesLastRefresh = 0;
@@ -30,9 +31,10 @@
         protected HangoutsChat $chatService;
         protected Calendar $calendarService;
 
-        public function __construct($autoReplyMessages, $repeatDelay, $work_hours) {
+        public function __construct($autoReplyMessages, $repeatDelay, $replyDelay, $work_hours) {
             $this->autoReplyMessages = $autoReplyMessages;
             $this->repeatDelay = (int)trim($repeatDelay);
+            $this->replyDelay = (int)trim($replyDelay);
             $this->workHours = $work_hours;
 
             //Timezone must be UTC to match Google Chat timestamps
@@ -380,10 +382,10 @@
                 $messages = $this->chatService->spaces_messages->listSpacesMessages(
                     $space->name,
                     [
-                        'orderBy' => 'create_time DESC',
+                        'orderBy' => 'createTime DESC',
                         'pageSize' => 1,
                         'showDeleted' => false,
-                        'filter' => 'create_time > "'.date('Y-m-d\TH:i:s-00:00', $this->lastRunTime).'"'
+                        'filter' => 'createTime > "'.date('Y-m-d\TH:i:s-00:00', ($this->lastRunTime-$this->replyDelay)).'"'
                     ]
                 )->getMessages();
 
@@ -424,6 +426,12 @@
 
                 Output::debug('MESSAGE FROM: '.($display_name ?: 'Unknown'));
                 Output::verbose($message->getText());
+
+                //Ignore messages that haven't hit the reply delay
+                if (strtotime($message->getCreateTime()) > (time()-$this->replyDelay)) {
+                    Output::debug(' - ignoring; not hit reply delay');
+                    return true;
+                }
 
                 $space_thread_key = $message->getSpace()->getName().'_'.$message->getThread()->getThreadKey();
                 if ($this->checkRecentlySent($space_thread_key)) {

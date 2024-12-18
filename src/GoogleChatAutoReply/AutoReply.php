@@ -383,7 +383,7 @@
                     $space->name,
                     [
                         'orderBy' => 'createTime DESC',
-                        'pageSize' => 1,
+                        'pageSize' => 10,
                         'showDeleted' => false,
                         'filter' => 'createTime > "'.date('Y-m-d\TH:i:s-00:00', ($this->lastRunTime-$this->replyDelay)).'"'
                     ]
@@ -394,7 +394,31 @@
                     return true;
                 }
 
+                $messageCount = 0;
                 foreach ($messages as $message) {
+                    $messageCount++;
+
+                    //If the user was the last to reply, ignore all further messages
+                    if ($messageCount == 1 && $message->getSender()->getName() == 'users/'.Authorisation::getUserId()) {
+                        break;
+                    }
+
+                    //Ignore any replies from this user
+                    if ($message->getSender()->getName() == 'users/'.Authorisation::getUserId()) {
+                        continue;
+                    }
+
+                    //Ignore any bot messages
+                    if ($message->getSender()->getType() != 'HUMAN' && $this->ignoreBots) {
+                        continue;
+                    }
+
+                    //Ignore any messages that haven't hit the reply delay yet
+                    if (strtotime($message->getCreateTime()) > (time()-$this->replyDelay)) {
+                        Output::debug(' - ignoring; not hit reply delay');
+                        continue;
+                    }
+
                     if (!$this->processMessage($message)) {
                         return false;
                     }
@@ -411,27 +435,11 @@
         protected function processMessage(Message $message): bool
         {
             try {
-                //Ignore bot messages
-                if ($message->getSender()->getType() != 'HUMAN' && $this->ignoreBots) {
-                    return true;
-                }
-
-                //Ignore replies from this user
-                if ($message->getSender()->getName() == 'users/'.Authorisation::getUserId()) {
-                    return true;
-                }
-
                 //Attempt to get senders display name
                 $display_name = $this->getDisplayName($message->getSender()->getName());
 
                 Output::debug('MESSAGE FROM: '.($display_name ?: 'Unknown'));
                 Output::verbose($message->getText());
-
-                //Ignore messages that haven't hit the reply delay
-                if (strtotime($message->getCreateTime()) > (time()-$this->replyDelay)) {
-                    Output::debug(' - ignoring; not hit reply delay');
-                    return true;
-                }
 
                 $space_thread_key = $message->getSpace()->getName().'_'.$message->getThread()->getThreadKey();
                 if ($this->checkRecentlySent($space_thread_key)) {

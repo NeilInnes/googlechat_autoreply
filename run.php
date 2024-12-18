@@ -54,6 +54,6 @@
         $messages['lunchTime'] = getenv('AUTOREPLY_LUNCHTIME_MESSAGE');
     }
 
-    $class = new \GoogleChatAutoReply\AutoReply($messages, getenv('AUTOREPLY_REPEAT_DELAY'), $work_hours);
+    $class = new \GoogleChatAutoReply\AutoReply($messages, getenv('AUTOREPLY_REPEAT_DELAY'), getenv('AUTOREPLY_REPLY_DELAY'), $work_hours);
     $class->run();
     exit(1);

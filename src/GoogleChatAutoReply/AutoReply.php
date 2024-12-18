@@ -11,7 +11,7 @@
     class AutoReply {
         protected string $autoReplyText = '';
         protected array $autoReplyMessages = [];
-        protected bool $ignoreBots = true;
+        protected bool $ignoreBots = false;
         protected int $sleepTime = 30;
 
         protected string $statusPath = 'storage/status.srz';
@@ -398,8 +398,8 @@
                 foreach ($messages as $message) {
                     $messageCount++;
 
-                    //If the user was the last to reply, ignore all further messages
-                    if ($messageCount == 1 && $message->getSender()->getName() == 'users/'.Authorisation::getUserId()) {
+                    //Once we hit a reply from the user, ignore all further messages
+                    if ($message->getSender()->getName() == 'users/'.Authorisation::getUserId()) {
                         break;
                     }
 

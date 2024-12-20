@@ -420,7 +420,7 @@
                         continue;
                     }
 
-                    if (!$this->processMessage($message)) {
+                    if (!$this->processMessage($space, $message)) {
                         return false;
                     }
                 }
@@ -433,7 +433,7 @@
             return false;
         }
 
-        protected function processMessage(Message $message): bool
+        protected function processMessage(Space $space, Message $message): bool
         {
             try {
                 //Attempt to get senders display name
@@ -442,7 +442,7 @@
                 Output::debug('MESSAGE FROM: '.($display_name ?: 'Unknown'));
                 Output::verbose($message->getText());
 
-                if ($message->getSpace()->getSpaceType() == 'GROUP_CHAT') {
+                if ($space->getSpaceType() == 'GROUP_CHAT') {
                     $mentioned = false;
                     foreach ($message->getAnnotations() as $annotation) {
                         if ($annotation->getType() == 'USER_MENTION') {

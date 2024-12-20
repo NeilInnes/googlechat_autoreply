@@ -321,8 +321,12 @@
                 if ($this->lastRunTime < time()-600) {
                     $this->lastRunTime = time()-600;
                 }
+                if (isset($status['space_replies']) && is_array($status['space_replies'])) {
+                    $this->sentReplies = $status['space_replies'];
+                }
             } else {
                 $this->lastRunTime = time();
+                $this->sentReplies = [];
             }
         }
 

@@ -4,6 +4,7 @@
 
     use Google\Service\Calendar;
     use Google\Service\HangoutsChat;
+    use Google\Service\HangoutsChat\Space;
     use Google\Service\HangoutsChat\Message;
     use Google\Service\PeopleService;
     use Google\Service\PeopleService\Person;
@@ -369,7 +370,7 @@
             return false;
         }
 
-        protected function processSpace($space): bool
+        protected function processSpace(Space $space): bool
         {
             //Ignore bot only spaces
             if ($space->singleUserBotDm == 1 && $this->ignoreBots) {
@@ -440,6 +441,22 @@
 
                 Output::debug('MESSAGE FROM: '.($display_name ?: 'Unknown'));
                 Output::verbose($message->getText());
+
+                if ($message->getSpace()->getSpaceType() == 'GROUP_CHAT') {
+                    $mentioned = false;
+                    foreach ($message->getAnnotations() as $annotation) {
+                        if ($annotation->getType() == 'USER_MENTION') {
+                            Output::debug(' - mention; '.$annotation->getUserMention()->getUser()->getName());
+                            if ($annotation->getUserMention()->getUser()->getName() == 'users/'.Authorisation::getUserId()) {
+                                $mentioned = true;
+                            }
+                        }
+                    }
+                    if (!$mentioned) {
+                        Output::debug(' - ignoring; group chat without mention');
+                        return true;
+                    }
+                }
 
                 $space_thread_key = $message->getSpace()->getName().'_'.$message->getThread()->getThreadKey();
                 if ($this->checkRecentlySent($space_thread_key)) {

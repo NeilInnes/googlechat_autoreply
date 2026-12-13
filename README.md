@@ -93,7 +93,7 @@ docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/storage:/app/storage:Z" 
 4. Start the service:
 
 ```shell
-UID=$(id -u) GID=$(id -g) docker compose up -d
+HOST_UID=$(id -u) HOST_GID=$(id -g) docker compose up -d
 ```
 
 ## Scopes required

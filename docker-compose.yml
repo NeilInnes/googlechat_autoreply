@@ -6,8 +6,8 @@ services:
       context: .
       target: run
     env_file:
-      - ./default.env
-      - ./user.env
+      - ./.env.example
+      - ./.env
     volumes:
       #- ${MOUNT_DIR:-.}:/app:rw # Used for development mode only
       - ${MOUNT_DIR:-.}${MOUNT_FOLDER:-/storage}:/app${MOUNT_FOLDER:-/storage}:rw

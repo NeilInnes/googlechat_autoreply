@@ -6,7 +6,7 @@
         protected static int $output_level = 2;
 
         public static function init(): void {
-            error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_STRICT & ~E_DEPRECATED);
+            error_reporting(E_ALL & ~E_WARNING & ~E_NOTICE & ~E_DEPRECATED);
             date_default_timezone_set('UTC');
             set_time_limit(0);
             ini_set('display_errors', 1);

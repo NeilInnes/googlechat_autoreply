@@ -72,9 +72,9 @@ Select [Library](https://console.cloud.google.com/apis/library)
 
 ## Installation
 
-1. Copy `default.env` to `user.env` and edit to suit your auto-reply preferences:
+1. Copy `.env.example` to `.env` and edit to suit your auto-reply preferences:
 ```shell
-cp default.env user.env
+cp .env.example .env
 ```
 
 2. Build the container:

@@ -1,4 +1,4 @@
-FROM php:8.2-cli-alpine AS base
+FROM php:8.5-cli-alpine AS base
 
 FROM base AS build
 

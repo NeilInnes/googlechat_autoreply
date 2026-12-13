@@ -1,4 +1,4 @@
-user.env
+.env
 .idea/
 storage/*
 vendor/

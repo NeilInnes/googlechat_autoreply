@@ -5,6 +5,7 @@ services:
     build:
       context: .
       target: run
+    user: "${UID:-1000}:${GID:-1000}"
     env_file:
       - ./.env.example
       - ./.env

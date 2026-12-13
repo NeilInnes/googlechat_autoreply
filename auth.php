@@ -1,14 +1,18 @@
 <?php
+
+    use GoogleChatAutoReply\Output;
+    use GoogleChatAutoReply\Authorisation;
+    
     $loader = require __DIR__.'/vendor/autoload.php';
     $loader->add('GoogleChatAutoReply', 'src/');
-    \GoogleChatAutoReply\Output::init();
-    \GoogleChatAutoReply\Output::set_output_level(4);
+    Output::init();
+    Output::set_output_level(4);
 
-    if (\GoogleChatAutoReply\Authorisation::loadGoogleClient(true)) {
+    if (Authorisation::loadGoogleClient(true)) {
         echo 'Authorisation successful'.PHP_EOL;
         exit(0);
     } else {
         echo 'Authorisation failed'.PHP_EOL;
-        echo \GoogleChatAutoReply\Authorisation::getError();
+        echo Authorisation::getError();
         exit(1);
     }

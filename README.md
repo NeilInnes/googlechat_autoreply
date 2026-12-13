@@ -11,7 +11,7 @@ working hours, and respond accordingly with pre-set messages that you can custom
 * Customisable response messages for each different type of unavailability
 * Flexible working hours, lunch time, and working days of the week customization
 * Customisable delay between repeat replies
-* Easily identifiable by users that it messages are an automated reply
+* Easily identifiable by users that its messages are an automated reply
 
 This project requires several API access scopes to your Google account, please read through the [reasons for each scope](#scopes-required)
 
@@ -20,7 +20,7 @@ To use this project you must first [create Google API access](#creating-google-a
 **Requirements**
 
 - Docker
-- Docker-compose
+- Docker Compose
 
 ## Creating Google API access
 
@@ -73,28 +73,27 @@ Select [Library](https://console.cloud.google.com/apis/library)
 ## Installation
 
 1. Copy `.env.example` to `.env` and edit to suit your auto-reply preferences:
+
 ```shell
 cp .env.example .env
 ```
 
 2. Build the container:
+
 ```shell
-docker-compose build
+docker compose build
 ```
 
-3. Allow the storage folder to be written to:
+3. Authorise your account via Google:
+
 ```shell
-chmod -R ugo+rwx storage
+docker run --rm -it --user "$(id -u):$(id -g)" -v "$PWD/storage:/app/storage:Z" googlechat_autoreply php auth.php
 ```
 
-4. Authorise your account via Google:
-```shell
-docker run --rm -it -v "$PWD/storage:/app/storage:Z" googlechat_autoreply php auth.php
-```
+4. Start the service:
 
-5. Start the service:
 ```shell
-docker-compose up -d
+UID=$(id -u) GID=$(id -g) docker compose up -d
 ```
 
 ## Scopes required
@@ -111,3 +110,4 @@ The following scopes are requested by this application for the following reasons
 | https://www.googleapis.com/auth/contacts.readonly          | Required to get display names of senders |
 | https://www.googleapis.com/auth/calendar.settings.readonly | Required to get calendar settings        |
 | https://www.googleapis.com/auth/calendar.events.readonly   | Required to get calendar events          |
+| https://www.googleapis.com/auth/calendar.readonly          | Required to get calendar                 |

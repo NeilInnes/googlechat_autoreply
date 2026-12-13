@@ -1,59 +1,48 @@
 <?php
+
+    use GoogleChatAutoReply\Output;
+    use GoogleChatAutoReply\AutoReply;
+
     $loader = require __DIR__.'/vendor/autoload.php';
     $loader->add('GoogleChatAutoReply', 'src/');
-    \GoogleChatAutoReply\Output::init();
-    \GoogleChatAutoReply\Output::set_output_level(4);
+    Output::init();
+    Output::set_output_level(4);
 
-    $work_hours = [];
-    $work_hours[1] = [
-        [ getenv('AUTOREPLY_WORK_START_MONDAY'), getenv('AUTOREPLY_LUNCH_START_MONDAY') ],
-        [ getenv('AUTOREPLY_LUNCH_STOP_MONDAY'), getenv('AUTOREPLY_WORK_STOP_MONDAY') ]
-    ];
-    $work_hours[2] = [
-        [ getenv('AUTOREPLY_WORK_START_TUESDAY'), getenv('AUTOREPLY_LUNCH_START_TUESDAY') ],
-        [ getenv('AUTOREPLY_LUNCH_STOP_TUESDAY'), getenv('AUTOREPLY_WORK_STOP_TUESDAY') ],
-    ];
-    $work_hours[3] = [
-        [ getenv('AUTOREPLY_WORK_START_WEDNESDAY'), getenv('AUTOREPLY_LUNCH_START_WEDNESDAY') ],
-        [ getenv('AUTOREPLY_LUNCH_STOP_WEDNESDAY'), getenv('AUTOREPLY_WORK_STOP_WEDNESDAY') ],
-    ];
-    $work_hours[4] = [
-        [ getenv('AUTOREPLY_WORK_START_THURSDAY'), getenv('AUTOREPLY_LUNCH_START_THURSDAY') ],
-        [ getenv('AUTOREPLY_LUNCH_STOP_THURSDAY'), getenv('AUTOREPLY_WORK_STOP_THURSDAY') ],
-    ];
-    $work_hours[5] = [
-        [ getenv('AUTOREPLY_WORK_START_FRIDAY'), getenv('AUTOREPLY_LUNCH_START_FRIDAY') ],
-        [ getenv('AUTOREPLY_LUNCH_STOP_FRIDAY'), getenv('AUTOREPLY_WORK_STOP_FRIDAY') ],
-    ];
-    $work_hours[6] = [
-        [ getenv('AUTOREPLY_WORK_START_SATURDAY'), getenv('AUTOREPLY_LUNCH_START_SATURDAY') ],
-        [ getenv('AUTOREPLY_LUNCH_STOP_SATURDAY'), getenv('AUTOREPLY_WORK_STOP_SATURDAY') ],
-    ];
-    $work_hours[7] = [
-        [ getenv('AUTOREPLY_WORK_START_SUNDAY'), getenv('AUTOREPLY_LUNCH_START_SUNDAY') ],
-        [ getenv('AUTOREPLY_LUNCH_STOP_SUNDAY'), getenv('AUTOREPLY_WORK_STOP_SUNDAY') ],
-    ];
+    $envString = static fn(string $key): string => trim((string)getenv($key));
 
-    $messages = [];
-    if (!empty(getenv('AUTOREPLY_MEETING_MESSAGE'))) {
-        $messages['inMeeting'] = getenv('AUTOREPLY_MEETING_MESSAGE');
-    }
-    if (!empty(getenv('AUTOREPLY_FOCUSTIME_MESSAGE'))) {
-        $messages['focusTime'] = getenv('AUTOREPLY_FOCUSTIME_MESSAGE');
-    }
-    if (!empty(getenv('AUTOREPLY_OUTOFOFFICE_MESSAGE'))) {
-        $messages['outOfOffice'] = getenv('AUTOREPLY_OUTOFOFFICE_MESSAGE');
-    }
-    if (!empty(getenv('AUTOREPLY_BEFOREWORK_MESSAGE'))) {
-        $messages['beforeWork'] = getenv('AUTOREPLY_BEFOREWORK_MESSAGE');
-    }
-    if (!empty(getenv('AUTOREPLY_AFTERWORK_MESSAGE'))) {
-        $messages['afterWork'] = getenv('AUTOREPLY_AFTERWORK_MESSAGE');
-    }
-    if (!empty(getenv('AUTOREPLY_LUNCHTIME_MESSAGE'))) {
-        $messages['lunchTime'] = getenv('AUTOREPLY_LUNCHTIME_MESSAGE');
-    }
+    $work_hours = array_map(static fn(string $dayName): array => [
+        [
+            $envString("AUTOREPLY_WORK_START_$dayName"),
+            $envString("AUTOREPLY_LUNCH_START_$dayName"),
+        ],
+        [
+            $envString("AUTOREPLY_LUNCH_STOP_$dayName"),
+            $envString("AUTOREPLY_WORK_STOP_$dayName"),
+        ],
+    ], [
+        1 => 'MONDAY',
+        2 => 'TUESDAY',
+        3 => 'WEDNESDAY',
+        4 => 'THURSDAY',
+        5 => 'FRIDAY',
+        6 => 'SATURDAY',
+        7 => 'SUNDAY',
+    ]);
 
-    $class = new \GoogleChatAutoReply\AutoReply($messages, getenv('AUTOREPLY_REPEAT_DELAY'), getenv('AUTOREPLY_REPLY_DELAY'), $work_hours);
+    $messages = array_filter([
+        'inMeeting' => $envString('AUTOREPLY_MEETING_MESSAGE'),
+        'focusTime' => $envString('AUTOREPLY_FOCUSTIME_MESSAGE'),
+        'outOfOffice' => $envString('AUTOREPLY_OUTOFOFFICE_MESSAGE'),
+        'beforeWork' => $envString('AUTOREPLY_BEFOREWORK_MESSAGE'),
+        'afterWork' => $envString('AUTOREPLY_AFTERWORK_MESSAGE'),
+        'lunchTime' => $envString('AUTOREPLY_LUNCHTIME_MESSAGE')
+    ]);
+
+    $repeatDelay = is_numeric(getenv('AUTOREPLY_REPEAT_DELAY')) ? (int)getenv('AUTOREPLY_REPEAT_DELAY') : 7200;
+    $replyDelay  = is_numeric(getenv('AUTOREPLY_REPLY_DELAY')) ? (int)getenv('AUTOREPLY_REPLY_DELAY') : 300;
+    $shortDateFormat = $envString('AUTOREPLY_SHORT_DATE_FORMAT') ?: 'l';
+    $longDateFormat = $envString('AUTOREPLY_LONG_DATE_FORMAT') ?: 'l jS F';
+    $timeFormat = $envString('AUTOREPLY_TIME_FORMAT') ?: 'g:ia';
+
+    $class = new AutoReply($messages, $work_hours, $repeatDelay, $replyDelay, $shortDateFormat, $longDateFormat, $timeFormat);
     $class->run();
-    exit(1);

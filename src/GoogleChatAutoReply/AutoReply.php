@@ -1,13 +1,15 @@
 <?php
 
     namespace GoogleChatAutoReply;
-
+    
+    use Exception;
     use Google\Service\Calendar;
     use Google\Service\HangoutsChat;
     use Google\Service\HangoutsChat\Space;
     use Google\Service\HangoutsChat\Message;
     use Google\Service\PeopleService;
     use Google\Service\PeopleService\Person;
+    use Google\Exception as GoogleException;
 
     class AutoReply {
         protected string $autoReplyText = '';
@@ -24,6 +26,9 @@
         protected int $repeatDelay = 1800;
         protected int $replyDelay = 300;
         protected array $workHours = [];
+        protected string $shortDateFormat = 'l';
+        protected string $longDateFormat = 'l jS F';
+        protected string $timeFormat = 'g:ia';
         protected array $busyTimes = [];
         protected int $busyTimesLastRefresh = 0;
         protected int $busyTimesRefreshTime = 300;
@@ -32,11 +37,22 @@
         protected HangoutsChat $chatService;
         protected Calendar $calendarService;
 
-        public function __construct($autoReplyMessages, $repeatDelay, $replyDelay, $work_hours) {
+        public function __construct(
+            array $autoReplyMessages,
+            array $work_hours,
+            int $repeatDelay = 7200,
+            int $replyDelay = 300,
+            string $shortDateFormat = 'l',
+            string $longDateFormat = 'l jS F',
+            string $timeFormat = 'g:ia'
+        ) {
             $this->autoReplyMessages = $autoReplyMessages;
-            $this->repeatDelay = (int)trim($repeatDelay);
-            $this->replyDelay = (int)trim($replyDelay);
+            $this->repeatDelay = $repeatDelay;
+            $this->replyDelay = $replyDelay;
             $this->workHours = $work_hours;
+            $this->shortDateFormat = $shortDateFormat ?: 'l';
+            $this->longDateFormat = $longDateFormat ?: 'l jS F';
+            $this->timeFormat = $timeFormat ?: 'g:ia';
 
             //Timezone must be UTC to match Google Chat timestamps
             date_default_timezone_set('UTC');
@@ -78,55 +94,43 @@
                     if (Authorisation::loadGoogleClient()) {
                         $this->authFailures = 0;
 
-                        /*
-
-                        $this->calendarService = new Google\Service\Calendar(Authorisation::getGoogleClient());
-
-                        $postBodyItem = new \Google\Service\Calendar\FreeBusyRequestItem;
-                        $postBodyItem->setId('primary');
-
-                        $postBody = new \Google\Service\Calendar\FreeBusyRequest;
-                        $postBody->setTimeMin(date("c", strtotime('2024-11-14 06:35:00')));
-                        $postBody->setTimeMax(date("c", strtotime('2024-11-14 06:35:00')+600));
-                        $postBody->setTimeZone("Europe/London");
-                        $postBody->setItems([$postBodyItem]);
-
-                        $freeBusyCalendars = $this->calendarService->freebusy->query($postBody)->getCalendars();
-
-                        print_r($freeBusyCalendars['primary']);
-
-                        print_r($freeBusyCalendars['primary']->getBusy());
-                        exit;
-                        */
-
-                        /*
-                        print_r($this->calendarService->settings->listSettings());
-                        print_r($this->calendarService->settings->get('timezone')->getValue());
-                        print_r($this->calendarService->settings->get('locale')->getValue());
-                        exit;
-                        */
-
                         $autoreply_enabled = false;
                         $autoreply_type = 'default';
-                        $autoreply_until = 0;
 
                         $this->getBusyTimes();
 
-                        foreach ($this->busyTimes as $busyTime) {
-                            if ($busyTime['start'] <= time() && $busyTime['end'] > time()) {
-                                Output::debug('Busy Time! '.date('c', $busyTime['start']).' - '.date('c', $busyTime['end']).' : '.$busyTime['type']);
+                        $now = time();
+                        $activeBusyTime = $this->getActiveBusyTime($now);
 
-                                if (!empty($this->autoReplyMessages[$busyTime['type']])) {
-                                    $autoreply_until = $busyTime['end'];
-                                    $autoreply_type = $busyTime['type'];
-                                    $autoreply_enabled = true;
+                        if ($activeBusyTime !== null) {
+                            Output::debug('Busy Time! '.date('c', $activeBusyTime['start']).' - '.date('c', $activeBusyTime['end']).' : '.$activeBusyTime['type']);
 
-                                    //TODO what about events going over to the next day?
-                                    $this->autoReplyText = str_replace('###UNTIL_TIME###', date('H:i', $autoreply_until), $this->autoReplyMessages[$autoreply_type]);
-                                    Output::debug('Message: '.$this->autoReplyText);
-                                    break;
-                                }
-                            }
+                            $autoreply_type = $activeBusyTime['type'];
+                            $autoreply_until = $this->getNextWorkTime($activeBusyTime['end']);
+                            $autoreply_enabled = true;
+
+                            $smartFormat = match (true) {
+                                date('Y-m-d', $autoreply_until) === date('Y-m-d', $now) => $this->timeFormat,
+                                date('o-W', $autoreply_until) === date('o-W', $now) => $this->timeFormat.' '.$this->shortDateFormat,
+                                default => $this->timeFormat.' '.$this->longDateFormat,
+                            };
+
+                            $this->autoReplyText = str_replace(
+                                [
+                                    '###UNTIL_SMART_DATETIME###',
+                                    '###UNTIL_SHORT_DATE###',
+                                    '###UNTIL_LONG_DATE###',
+                                    '###UNTIL_TIME###'
+                                ],
+                                [
+                                    date($smartFormat, $autoreply_until),
+                                    date($this->shortDateFormat, $autoreply_until),
+                                    date($this->longDateFormat, $autoreply_until),
+                                    date($this->timeFormat, $autoreply_until)
+                                ],
+                                $this->autoReplyMessages[$autoreply_type]
+                            );
+                            Output::debug('Message: '.$this->autoReplyText);
                         }
 
                         if ($autoreply_enabled) {
@@ -160,7 +164,7 @@
                             exit(1);
                         }
                     }
-                } catch (\Exception $e) {
+                } catch (Exception $e) {
                     Output::error(print_r($e, true));
                     //exit(1);
                 }
@@ -174,11 +178,92 @@
             }
         }
 
+        protected function getActiveBusyTime(int $now): ?array
+        {
+            $priorities = [
+                'outOfOffice' => 1,
+                'inMeeting'   => 2,
+                'focusTime'   => 3,
+                'lunchTime'   => 4,
+                'beforeWork'  => 5,
+                'afterWork'   => 6,
+            ];
+
+            $matches = [];
+            foreach ($this->busyTimes as $busyTime) {
+                if (
+                    $busyTime['start'] <= $now
+                    && $busyTime['end'] > $now
+                    && !empty($this->autoReplyMessages[$busyTime['type']])
+                ) {
+                    $matches[] = $busyTime;
+                }
+            }
+
+            if (empty($matches)) {
+                return null;
+            }
+
+            usort($matches, function (array $a, array $b) use ($priorities): int {
+                $priorityA = $priorities[$a['type']] ?? 99;
+                $priorityB = $priorities[$b['type']] ?? 99;
+                return $priorityA <=> $priorityB ?: ($b['end'] <=> $a['end']);
+            });
+
+            return $matches[0];
+        }
+
+        protected function getNextWorkTime(int $initialEnd): int
+        {
+            if (!$this->hasConfiguredWorkHours()) {
+                return $initialEnd;
+            }
+
+            $calendarOooBlocks = array_values(array_filter(
+                $this->busyTimes,
+                fn(array $b): bool => $b['type'] === 'outOfOffice' && ($b['source'] ?? '') === 'calendar'
+            ));
+
+            $candidate = $initialEnd;
+
+            // Advance past any contiguous off-work schedule blocks and calendar OOO events
+            for ($i = 0; $i < 400; $i++) {
+                $date = date('Y-m-d', $candidate);
+                $blocks = array_merge($this->getDayScheduleBlocks($date), $calendarOooBlocks);
+
+                $advanced = false;
+                foreach ($blocks as $block) {
+                    if ($block['start'] <= $candidate && $block['end'] > $candidate) {
+                        $candidate = $block['end'];
+                        $advanced = true;
+                    }
+                }
+
+                if (!$advanced) {
+                    return $candidate;
+                }
+            }
+
+            return $initialEnd;
+        }
+
+        protected function hasConfiguredWorkHours(): bool
+        {
+            foreach ($this->workHours as $dayHours) {
+                if (!empty($dayHours[0][0]) && !empty($dayHours[1][1])) {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         protected function getBusyTimes(): bool
         {
             if ($this->busyTimesLastRefresh < (time()-$this->busyTimesRefreshTime)) {
 
                 $currentBusyTimes = $this->busyTimes;
+                $this->busyTimes = [];
 
                 if ($this->getWorkingHours() && $this->getCalendarEvents()) {
                     usort($this->busyTimes, function($a, $b) {
@@ -192,7 +277,7 @@
                             return 0;
                         }
                     });
-                    $this->busyTimesLastRefresh = floor(time()/300)*300;
+                    $this->busyTimesLastRefresh = (int)(floor(time()/300)*300);
                     Output::debug('Refreshed busyTimes');
                     return true;
                 }
@@ -209,27 +294,46 @@
             try {
                 $this->calendarService = new Calendar(Authorisation::getGoogleClient());
 
-                // Get the next 10 events on the user's calendar.
-                $optParams = array(
-                    'maxResults' => 10,
-                    'orderBy' => 'startTime',
-                    'singleEvents' => true,
-                    'timeMin' => date('c'),
-                    'timeMax' => date('c', strtotime('tomorrow')),
-                    'timeZone' => 'UTC',
-                    'eventTypes' => [
-                        'default', // Regular events
-                        'focusTime', // Focus time events.
-                        'fromGmail', // Events from Gmail.
-                        'outOfOffice', // Out of office events
-                    ],
+                // Meetings and focus time over the next 7 days
+                $this->fetchCalendarEvents(
+                    ['default', 'focusTime', 'fromGmail'],
+                    date('c', strtotime('+7 days')),
+                    100
                 );
+
+                // Out of office events up to a year ahead so long holidays resolve accurately
+                $this->fetchCalendarEvents(
+                    ['outOfOffice'],
+                    date('c', strtotime('+365 days')),
+                    250
+                );
+            } catch (Exception $e) {
+                print_r($e);
+                return false;
+            }
+
+            return true;
+        }
+
+        protected function fetchCalendarEvents(array $eventTypes, string $timeMax, int $maxResults): void
+        {
+            $optParams = [
+                'maxResults'   => $maxResults,
+                'orderBy'      => 'startTime',
+                'singleEvents' => true,
+                'timeMin'      => date('c'),
+                'timeMax'      => $timeMax,
+                'timeZone'     => 'UTC',
+                'eventTypes'   => $eventTypes,
+            ];
+
+            try {
                 $results = $this->calendarService->events->listEvents('primary', $optParams);
                 $calendar_events = $results->getItems();
-
+    
                 foreach ($calendar_events as $calendar_event) {
                     $attending = false;
-
+    
                     if (!empty($calendar_event->getAttendees())) {
                         foreach ($calendar_event->getAttendees() as $attendee) {
                             if ($attendee->getEmail() == Authorisation::getUserEmail()) {
@@ -241,7 +345,7 @@
                     } else {
                         $attending = true;
                     }
-
+    
                     if ($attending || $calendar_event->getCreator()->getEmail() == Authorisation::getUserEmail()) {
                         $start = $calendar_event->getStart()->getDateTime();
                         if (empty($start)) {
@@ -251,20 +355,18 @@
                         if (empty($end)) {
                             $end = $calendar_event->getEnd()->getDate().'T00:00:00Z';
                         }
-
+    
                         $this->busyTimes[] = [
-                            'start' => strtotime($start),
-                            'end' => strtotime($end),
-                            'type' => ($calendar_event->getEventType()=='default' || $calendar_event->getEventType()=='fromGmail'?'inMeeting':$calendar_event->getEventType()),
+                            'start'  => strtotime($start),
+                            'end'    => strtotime($end),
+                            'type'   => ($calendar_event->getEventType()=='default' || $calendar_event->getEventType()=='fromGmail'?'inMeeting':$calendar_event->getEventType()),
+                            'source' => 'calendar',
                         ];
                     }
                 }
-            } catch (\Exception $e) {
+            } catch (GoogleException $e) {
                 print_r($e);
-                return false;
             }
-
-            return true;
         }
 
         protected function getWorkingHours(): bool
@@ -283,34 +385,56 @@
 
         protected function processWorkHours($workHours, $date): bool
         {
-            if (!empty($workHours[0][0]) && !empty($workHours[1][1])) {
-                $this->busyTimes[strtotime($date.'T00:00:00Z')] = [
-                    'start' => strtotime($date.'T00:00:00Z'),
-                    'end' => strtotime($date.'T'.$workHours[0][0].':00Z'),
-                    'type' => 'beforeWork',
-                ];
-                ;
-                if (!empty($workHours[0][1]) && !empty($workHours[1][0])) {
-                    $this->busyTimes[strtotime($date.'T'.$workHours[0][1].':00Z')] = [
-                        'start' => strtotime($date.'T'.$workHours[0][1].':00Z'),
-                        'end' =>  strtotime($date.'T'.$workHours[1][0].':00Z'),
-                        'type' => 'lunchTime',
-                    ];
-                }
-                $this->busyTimes[strtotime($date.'T'.$workHours[1][1].':00Z')] = [
-                    'start' => strtotime($date.'T'.$workHours[1][1].':00Z'),
-                    'end' => strtotime(date('Y-m-d', strtotime($date.' + 1 day')).'T00:00:00Z'),
-                    'type' => 'afterWork',
-                ];
-            } else {
-                $this->busyTimes[strtotime($date.'T00:00:00Z')] = [
-                    'start' => strtotime($date.'T00:00:00Z'),
-                    'end' => strtotime(date('Y-m-d', strtotime($date.' + 1 day')).'T00:00:00Z'),
-                    'type' => 'outOfOffice',
-                ];
+            foreach ($this->getDayScheduleBlocks($date, $workHours) as $block) {
+                $this->busyTimes[] = $block;
             }
 
             return true;
+        }
+
+        protected function getDayScheduleBlocks(string $date, ?array $workHours = null): array
+        {
+            if ($workHours === null) {
+                $dayOfWeek = (int)date('N', strtotime($date.'T00:00:00Z'));
+                $workHours = $this->workHours[$dayOfWeek] ?? [];
+            }
+
+            $nextDate = date('Y-m-d', strtotime($date.' + 1 day'));
+            $blocks = [];
+
+            if (!empty($workHours[0][0]) && !empty($workHours[1][1])) {
+                $blocks[] = [
+                    'start'  => strtotime($date.'T00:00:00Z'),
+                    'end'    => strtotime($date.'T'.$workHours[0][0].':00Z'),
+                    'type'   => 'beforeWork',
+                    'source' => 'schedule',
+                ];
+
+                if (!empty($workHours[0][1]) && !empty($workHours[1][0])) {
+                    $blocks[] = [
+                        'start'  => strtotime($date.'T'.$workHours[0][1].':00Z'),
+                        'end'    => strtotime($date.'T'.$workHours[1][0].':00Z'),
+                        'type'   => 'lunchTime',
+                        'source' => 'schedule',
+                    ];
+                }
+
+                $blocks[] = [
+                    'start'  => strtotime($date.'T'.$workHours[1][1].':00Z'),
+                    'end'    => strtotime($nextDate.'T00:00:00Z'),
+                    'type'   => 'afterWork',
+                    'source' => 'schedule',
+                ];
+            } else {
+                $blocks[] = [
+                    'start'  => strtotime($date.'T00:00:00Z'),
+                    'end'    => strtotime($nextDate.'T00:00:00Z'),
+                    'type'   => 'outOfOffice',
+                    'source' => 'schedule',
+                ];
+            }
+
+            return $blocks;
         }
 
         protected function loadStatus(): void
@@ -366,7 +490,7 @@
                 }
 
                 return true;
-            } catch (\Exception $e) {
+            } catch (Exception $e) {
                 print_r($e);
                 //exit(1);
             }
@@ -399,9 +523,9 @@
                     return true;
                 }
 
-                $messageCount = 0;
+                //$messageCount = 0;
                 foreach ($messages as $message) {
-                    $messageCount++;
+                    //$messageCount++;
 
                     //Once we hit a reply from the user, ignore all further messages
                     if ($message->getSender()->getName() == 'users/'.Authorisation::getUserId()) {
@@ -430,7 +554,7 @@
                 }
 
                 return true;
-            } catch (\Exception $e) {
+            } catch (Exception $e) {
                 print_r($e);
             }
 
@@ -466,7 +590,7 @@
                 if ($this->checkRecentlySent($space_thread_key)) {
                     Output::debug(' - ignoring; recently auto-replied');
                     return true;
-                };
+                }
 
                 if ($this->sendReply($message, $display_name)) {
                     Output::debug(' - auto-replied');
@@ -474,14 +598,14 @@
                 }
 
                 return true;
-            } catch (\Exception $e) {
+            } catch (Exception $e) {
                 print_r($e);
             }
 
             return false;
         }
 
-        protected function getDisplayName(string $sender_id): string
+        protected function getDisplayName(string $sender_id): ?string
         {
             try {
                 $sender = $this->peopleService->people->get(
@@ -499,11 +623,11 @@
                         }
                     }
                 }
-            } catch (\Exception $e) {
+            } catch (Exception $e) {
                 print_r($e);
             }
 
-            return false;
+            return null;
         }
 
         protected function sendReply(Message $message, string $display_name): bool
@@ -523,14 +647,14 @@
                 if ($replyMessage instanceof Message) {
                     return true;
                 }
-            } catch (\Exception $e) {
+            } catch (Exception $e) {
                 print_r($e);
             }
 
             return false;
         }
 
-        protected function checkRecentlySent($space_thread_key)
+        protected function checkRecentlySent($space_thread_key): bool
         {
             if (isset($this->sentReplies[$space_thread_key]) && $this->sentReplies[$space_thread_key] > time()-$this->repeatDelay) {
                 //Only send a new auto-reply until we are over the repeat delay
@@ -540,7 +664,7 @@
             return false;
         }
 
-        protected function storeRecentlySent($space_thread_key)
+        protected function storeRecentlySent($space_thread_key): void
         {
             $this->sentReplies[$space_thread_key] = time();
         }
